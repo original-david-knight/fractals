@@ -20,3 +20,6 @@ tasks:
     - id: integrate-window-event-loop
       status: done
       notes: 'Review follow-up aligned planned smoke/test command names, added task-notes entry, and kept post-startup resize/render errors out of initialization status. Live preview remains a window-local f32 shader over RenderRequest; offscreen/export renderer remains separate. Extra-path edit: src/app/mod.rs only exposes new app modules.'
+    - id: implement-overlays-and-error-surface
+      status: done
+      notes: 'Added file-backed overlay UI, deterministic PNG smoke harness, and overlay tests aligned to planned verify_commands. Details consume AppSnapshot quality/fractal/palette data plus optional render instrumentation; export success remains silent while init/export errors render in-app. Extra-path edit: src/lib.rs exposes the planned ui module; live-window compositing is deferred to the windowing owner.'

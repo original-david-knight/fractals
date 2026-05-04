@@ -426,7 +426,7 @@ tasks:
     - id: implement-overlays-and-error-surface
       title: Implement help, details, and error overlays
       details: Implement the minimal overlay UI on top of the fractal view without owning app command or status state. Fill the overlays contract by consuming the interaction status/error model and render/instrumentation data. The default UI should remain immersive, with overlays hidden until toggled. The help overlay must list every supported keyboard control. The details overlay must show current fractal mode, center X, center Y, zoom scale, iteration count, Julia parameter real and imaginary components, palette seed or identifier, current render resolution, and export resolution. Overlay text must remain readable against varied fractal backgrounds with legible sizing and sufficient contrast. Export and initialization errors must be displayable in-app, successful export does not need confirmation, and non-critical status messages should not interrupt exploration.
-      status: todo
+      status: done
       workflow: implement
       deps:
         - integrate-window-event-loop

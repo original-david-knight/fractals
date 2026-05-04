@@ -24,7 +24,7 @@ pub mod quality;
 pub mod renderer;
 
 /// Minimal overlay UI namespace.
-pub mod ui {}
+pub mod ui;
 
 /// Verification-facing binary names reserved by the architecture contract.
 pub mod verification {
