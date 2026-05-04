@@ -11,10 +11,10 @@ pub mod config;
 pub mod export {}
 
 /// Mandelbrot and Julia domain state namespace.
-pub mod fractal {}
+pub mod fractal;
 
 /// Randomized palette generation and palette identity namespace.
-pub mod palette {}
+pub mod palette;
 
 /// Live/export quality policy and instrumentation namespace.
 pub mod quality;

@@ -218,7 +218,7 @@ tasks:
     - id: implement-fractal-state-and-palette-domain
       title: Implement fractal state and palette domain
       details: Implement the pure domain layer for Mandelbrot and Julia exploration. Fill the fractal-domain contract and code for the standard full Mandelbrot start view, Mandelbrot and Julia modes using z^2 + c, viewport center and zoom state, Julia parameter state, deriving Julia c from the current Mandelbrot center, zoom-centered zooming, zoom-scaled pan and Julia edit steps, random palette generation with a seed or equivalent identifier, and no dependency on windowing, GPU, export, or overlay concerns.
-      status: todo
+      status: done
       workflow: implement
       deps:
         - define-app-config-and-quality-policy

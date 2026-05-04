@@ -5,3 +5,6 @@ tasks:
     - id: define-app-config-and-quality-policy
       status: done
       notes: 'Defined runtime-only CLI config and pure quality state before renderer/window work. Default export policy intentionally resolves only from active monitor physical pixels; explicit width/height override is pure and display-free. Narrow extra-path edit: src/lib.rs was changed only to replace config/quality placeholders with file-backed modules per architecture registry.'
+    - id: implement-fractal-state-and-palette-domain
+      status: done
+      notes: Implemented f64 Mandelbrot/Julia domain state and deterministic SplitMix/HSL palettes. Default view is center (-0.75,0) with width 3.5; src/lib.rs was edited only to replace placeholder fractal/palette modules per the architecture handoff. Verified with cargo fmt --check, task tests, cargo test, and clippy.
