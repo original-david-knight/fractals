@@ -375,7 +375,7 @@ tasks:
     - id: integrate-window-event-loop
       title: Integrate desktop window and event loop
       details: Build the native desktop shell with winit and wgpu initialization behind the windowing contract. The app must launch into a normal window for testing, render the fractal as the primary visual focus, process keyboard actions from the input model, expose runtime command hooks for later export handling without owning export code, support fullscreen toggling with F and Esc behavior, quit with Q, and expose active/focused monitor information needed by export. Initialization failures for GPU, surface, or rendering setup should be reported clearly enough to diagnose on the target machine. Add a dedicated window smoke binary with a headless/offscreen mode or prerequisite gate so execution agents can self-verify outside a live Hyprland display.
-      status: todo
+      status: done
       workflow: implement
       deps:
         - implement-keyboard-action-model
