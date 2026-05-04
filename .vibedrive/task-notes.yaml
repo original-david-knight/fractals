@@ -38,3 +38,6 @@ tasks:
     - id: integrate-export-trigger-and-error-channel
       status: done
       notes: Runtime now has a status-aware export-controller hook; P dispatch exports through active monitor physical pixels and records failures in AppStatus for overlays. Added window_export_runtime tests and --export-dest smoke support. Edited src/app/window.rs and src/bin/fractals-window-smoke.rs outside owns_paths because the default app entry point and configured verification command had to opt into the runtime wiring.
+    - id: add-full-verification-suite
+      status: done
+      notes: Peer review found the plan expects underscored script names, so verification entrypoints were renamed to scripts/verify_all.sh and scripts/verify_target_hyprland.sh with contract/tests updated. Full regression and target/blocker checks pass under the plan-required names.

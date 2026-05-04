@@ -682,7 +682,7 @@ tasks:
     - id: add-full-verification-suite
       title: Add full verification scripts and target smoke checks
       details: Add the project-level verification harnesses that execution agents and the operator can run without manual interpretation. Keep component tests attached to their implementation, and use this task for cross-component orchestration, target-system smoke checks, artifact capture, no-orphan-test checks, and source-level non-goal checks. Include a full regression script, offscreen render/export smoke artifact capture, overlay snapshot capture, WCAG contrast checks for overlay readability, export pixel-purity assertions, deterministic render comparison, and a target Hyprland script that verifies active monitor physical-pixel export behavior using hyprctl or the chosen monitor integration. The target script must support a self-verification mode that records missing Arch, Hyprland, NVIDIA, display, or hyprctl prerequisites as an explicit environmental blocker artifact instead of hanging or failing ambiguously on non-target hosts.
-      status: todo
+      status: done
       workflow: implement
       deps:
         - integrate-export-trigger-and-error-channel
