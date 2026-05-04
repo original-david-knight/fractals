@@ -1,0 +1,24 @@
+[
+  {
+    "id": 0,
+    "name": "DP-1",
+    "description": "Fixture primary scaled monitor",
+    "width": 5120,
+    "height": 2880,
+    "x": 0,
+    "y": 0,
+    "scale": 1.75,
+    "focused": true
+  },
+  {
+    "id": 1,
+    "name": "HDMI-A-1",
+    "description": "Fixture secondary monitor",
+    "width": 1920,
+    "height": 1080,
+    "x": 5120,
+    "y": 0,
+    "scale": 1.0,
+    "focused": false
+  }
+]

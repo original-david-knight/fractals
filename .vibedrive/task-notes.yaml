@@ -32,3 +32,6 @@ tasks:
     - id: stabilize-adaptive-quality-integration-if-needed
       status: done
       notes: 'Not triggered: checkpoint-interactive-explorer recorded no adaptive scheduling conflict or broad coupling risk. No source churn was made, and existing pure adaptive-quality boundaries still preserve the practical 60 FPS target path; verified cargo fmt --check, cargo test --all-targets quality_integration, cargo clippy --all-targets -- -D warnings, and cargo test --test quality_adaptive --test quality_policy.'
+    - id: implement-png-export-pipeline
+      status: done
+      notes: 'Implemented export path/resolution helpers, app-facing controller, PNG smoke binary, Hyprland scaling fixture, purity/status/no-wallpaper tests, and export contract. Default path is ~/Pictures with timestamped names; tests/smoke use temp or exact outputs. Runtime P-hook wiring is left to integrate-export-trigger-and-error-channel. Extra-path edits: src/lib.rs and src/app/mod.rs only expose file-backed export modules.'

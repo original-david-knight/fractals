@@ -1,5 +1,6 @@
 //! Application input, state, and status models.
 
+pub mod export_controller;
 pub mod input;
 pub mod monitor;
 pub mod runtime;
@@ -7,6 +8,9 @@ pub mod state;
 pub mod status;
 pub mod window;
 
+pub use export_controller::{
+    ExportCapture, ExportController, ExportControllerOptions, ExportOutcome,
+};
 pub use input::{
     KeyboardAction, KeyboardInput, KeyboardKey, KeyboardModifiers, action_for_keyboard_input,
 };

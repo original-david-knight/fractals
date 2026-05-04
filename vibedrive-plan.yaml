@@ -590,7 +590,7 @@ tasks:
     - id: implement-png-export-pipeline
       title: Implement PNG export pipeline
       details: Implement PNG export behind the export contract and controller without taking ownership of keyboard input, runtime, or status state. Export to ~/Pictures with timestamp-based filenames by default, render only the current fractal image, and exclude help overlays, details overlays, status messages, and error text. The default export resolution must be the physical pixel dimensions of the active monitor containing the focused app window, including Hyprland systems with monitor scaling. Preserve IDEA.md by supporting explicit configured export size for arbitrary-resolution screenshots while defaulting to the current active monitor physical resolution. Export must capture current fractal mode, viewport, Julia parameters, and color palette, use higher quality than interactive preview when practical, surface export errors through the existing status/error channel, and never automatically set the wallpaper.
-      status: todo
+      status: done
       workflow: implement
       deps:
         - stabilize-adaptive-quality-integration-if-needed

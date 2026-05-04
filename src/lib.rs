@@ -8,7 +8,7 @@ pub mod app;
 pub mod config;
 
 /// PNG export request, destination, and controller namespace.
-pub mod export {}
+pub mod export;
 
 /// Mandelbrot and Julia domain state namespace.
 pub mod fractal;
