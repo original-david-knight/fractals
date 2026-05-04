@@ -1,0 +1,42 @@
+[package]
+name = "fractals"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.90"
+publish = false
+
+[lib]
+name = "fractals"
+path = "src/lib.rs"
+
+[workspace]
+members = ["."]
+resolver = "3"
+
+[dependencies]
+anyhow = "1.0.102"
+bytemuck = { version = "1.25.0", features = ["derive"] }
+clap = { version = "4.6.1", features = ["derive", "env"] }
+directories = "6.0.0"
+glam = { version = "0.32.1", features = ["serde"] }
+hex = "0.4.3"
+image = { version = "0.25.10", default-features = false, features = ["png"] }
+png = "0.18.1"
+pollster = "0.4.0"
+rand = "0.10.1"
+rand_chacha = "0.10.0"
+serde = { version = "1.0.228", features = ["derive"] }
+serde_json = "1.0.149"
+sha2 = "0.11.0"
+thiserror = "2.0.18"
+time = { version = "0.3.47", features = ["formatting", "local-offset", "macros"] }
+toml = "1.1.2"
+tracing = "0.1.44"
+tracing-subscriber = { version = "0.3.23", features = ["env-filter", "fmt"] }
+wgpu = { version = "29.0.3", default-features = false, features = ["noop", "parking_lot", "std", "vulkan", "wgsl"] }
+winit = { version = "0.30.12", default-features = false, features = ["rwh_06", "wayland", "wayland-csd-adwaita", "wayland-dlopen"] }
+
+[dev-dependencies]
+assert_cmd = "2.2.1"
+predicates = "3.1.4"
+tempfile = "3.27.0"

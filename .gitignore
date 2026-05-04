@@ -1,0 +1,11 @@
+/target/
+
+# Vibedrive execution artifacts are reproducible outputs, not source.
+/.vibedrive/artifacts/
+/.vibedrive/task-runs/
+/.vibedrive/worktrees/
+
+# Local editor and OS metadata.
+.DS_Store
+*.swp
+*~

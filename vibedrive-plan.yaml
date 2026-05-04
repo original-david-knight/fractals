@@ -1,0 +1,777 @@
+project:
+    name: fractals
+    objective: Build a keyboard-driven Rust/wgpu desktop Mandelbrot and Julia fractal explorer for Arch Linux Hyprland with high-quality PNG export at the active monitor physical resolution by default and explicit arbitrary-resolution export overrides.
+    source_docs:
+        - IDEA.md
+        - PRD.md
+    constraint_files:
+        - IDEA.md
+        - PRD.md
+    components:
+        - id: project-foundation
+          name: Project Foundation and Architecture Contract
+          owned_paths:
+            - Cargo.toml
+            - Cargo.lock
+            - rust-toolchain.toml
+            - .gitignore
+            - src/lib.rs
+            - docs/contracts/architecture.md
+          provides_contracts:
+            - docs/contracts/architecture.md
+        - id: app-config-quality
+          name: Application Configuration and Quality Policy
+          owned_paths:
+            - src/config.rs
+            - src/quality/**
+            - tests/config_*.rs
+            - tests/quality_*.rs
+            - docs/contracts/app-config.md
+          reads_contracts:
+            - docs/contracts/architecture.md
+          provides_contracts:
+            - docs/contracts/app-config.md
+        - id: fractal-core
+          name: Fractal Domain, Viewport, and Palette State
+          owned_paths:
+            - src/fractal/**
+            - src/palette/**
+            - tests/fractal_*.rs
+            - tests/palette_*.rs
+            - docs/contracts/fractal-domain.md
+          reads_contracts:
+            - docs/contracts/architecture.md
+            - docs/contracts/app-config.md
+          provides_contracts:
+            - docs/contracts/fractal-domain.md
+        - id: interaction-state
+          name: Keyboard Input, Commands, and Application State
+          owned_paths:
+            - src/app/mod.rs
+            - src/app/input.rs
+            - src/app/state.rs
+            - src/app/status.rs
+            - tests/input_*.rs
+            - tests/state_*.rs
+            - docs/contracts/interaction.md
+          reads_contracts:
+            - docs/contracts/architecture.md
+            - docs/contracts/app-config.md
+            - docs/contracts/fractal-domain.md
+          provides_contracts:
+            - docs/contracts/interaction.md
+        - id: fractal-renderer
+          name: GPU Fractal Renderer and Offscreen Render Harness
+          owned_paths:
+            - src/render/**
+            - src/bin/fractals-render-smoke.rs
+            - shaders/**
+            - tests/render_*.rs
+            - docs/contracts/rendering.md
+          reads_contracts:
+            - docs/contracts/architecture.md
+            - docs/contracts/app-config.md
+            - docs/contracts/fractal-domain.md
+          provides_contracts:
+            - docs/contracts/rendering.md
+        - id: desktop-window
+          name: Winit Desktop Window, Runtime, and Monitor Integration
+          owned_paths:
+            - src/main.rs
+            - src/app/window.rs
+            - src/app/runtime.rs
+            - src/app/monitor.rs
+            - src/bin/fractals-window-smoke.rs
+            - tests/window_*.rs
+            - tests/monitor_*.rs
+            - docs/contracts/windowing.md
+          reads_contracts:
+            - docs/contracts/architecture.md
+            - docs/contracts/app-config.md
+            - docs/contracts/fractal-domain.md
+            - docs/contracts/interaction.md
+            - docs/contracts/rendering.md
+          provides_contracts:
+            - docs/contracts/windowing.md
+        - id: overlays-ui
+          name: Minimal Help, Details, Status, and Error Overlays
+          owned_paths:
+            - src/ui/**
+            - src/bin/fractals-ui-smoke.rs
+            - tests/overlay_*.rs
+            - docs/contracts/overlays.md
+          reads_contracts:
+            - docs/contracts/architecture.md
+            - docs/contracts/app-config.md
+            - docs/contracts/fractal-domain.md
+            - docs/contracts/interaction.md
+            - docs/contracts/rendering.md
+            - docs/contracts/windowing.md
+          provides_contracts:
+            - docs/contracts/overlays.md
+        - id: export-pipeline
+          name: PNG Export, Active Monitor Resolution, and Export Controller
+          owned_paths:
+            - src/export/**
+            - src/app/export_controller.rs
+            - src/bin/fractals-export-smoke.rs
+            - tests/export_*.rs
+            - tests/fixtures/export/**
+            - docs/contracts/export.md
+          reads_contracts:
+            - docs/contracts/architecture.md
+            - docs/contracts/app-config.md
+            - docs/contracts/fractal-domain.md
+            - docs/contracts/interaction.md
+            - docs/contracts/rendering.md
+            - docs/contracts/windowing.md
+            - docs/contracts/overlays.md
+          provides_contracts:
+            - docs/contracts/export.md
+        - id: verification
+          name: Regression, Visual, Accessibility, and Target-System Verification
+          owned_paths:
+            - scripts/**
+            - tests/integration_*.rs
+            - tests/fixtures/integration/**
+            - docs/contracts/verification.md
+          reads_contracts:
+            - docs/contracts/architecture.md
+            - docs/contracts/app-config.md
+            - docs/contracts/fractal-domain.md
+            - docs/contracts/interaction.md
+            - docs/contracts/rendering.md
+            - docs/contracts/windowing.md
+            - docs/contracts/overlays.md
+            - docs/contracts/export.md
+          provides_contracts:
+            - docs/contracts/verification.md
+tasks:
+    - id: bootstrap-rust-workspace-and-architecture-contract
+      title: Bootstrap Rust workspace and architecture contract
+      details: 'Analyze IDEA.md and PRD.md before creating implementation tasks in code: define components, public interfaces, shared contracts, owned paths, integration checkpoints, and the minimum contract-oriented read context each later task should need. Create the Rust workspace skeleton for the preferred Rust, wgpu, and winit stack, pin the Rust toolchain, add the complete expected dependency set up front, and write only the architecture contract as the foundation-owned contract. The architecture contract must preserve the Arch Linux/Hyprland/NVIDIA target, desktop-only scope, keyboard-only requirement, Mandelbrot and Julia formulas, normal-window startup, fullscreen availability, PNG export destination and exclusions, active-monitor physical-pixel default, arbitrary export-resolution override, configurable live/export quality, overlay requirements, error handling, and all source non-goals.'
+      status: done
+      workflow: implement
+      context_files:
+        - IDEA.md
+        - PRD.md
+        - vibedrive.yaml
+      component: project-foundation
+      owns_paths:
+        - Cargo.toml
+        - Cargo.lock
+        - rust-toolchain.toml
+        - .gitignore
+        - src/lib.rs
+        - docs/contracts/architecture.md
+      provides_contracts:
+        - docs/contracts/architecture.md
+      acceptance:
+        - A `fractals` Rust package exists with a minimal buildable library skeleton and declared modules for app, config, fractal, palette, quality, renderer, UI, export, and verification-facing binaries without giving bootstrap ownership of later component files.
+        - The architecture contract maps each component to explicit public interfaces, shared contracts, owned source paths, integration checkpoints, and narrow context expectations for future agents.
+        - The Rust toolchain is pinned with `rust-toolchain.toml`, and `Cargo.toml` contains the expected dependency families for wgpu rendering, winit windowing, PNG/image output, deterministic smoke CLIs, random palettes, and serialization or fixture parsing so later tasks do not need manifest ownership.
+        - The architecture contract states that runtime quality configuration uses command-line flags parsed into `src/config.rs` defaults, including live iterations, export iterations, adaptive thresholds, optional supersampling or antialiasing settings when implemented, and optional explicit export width and height that default to active monitor physical pixels.
+        - The architecture contract preserves every explicit source requirement and non-goal from IDEA.md and PRD.md without weakening mouse non-requirements, fullscreen behavior, overlay content, export destination, error display, or the automatic-wallpaper non-goal.
+        - Leave short task notes describing what was learned in this phase, including discoveries or plan adjustments that matter if this project is re-planned and rerun in a fresh environment.
+      verify_commands:
+        - cargo fmt --check
+        - cargo check
+      commit_message: 'chore: bootstrap Rust fractal explorer architecture'
+    - id: define-app-config-and-quality-policy
+      title: Define app config and quality policy
+      details: Implement the configuration and quality-policy layer before domain, renderer, overlay, or export work consumes it. Use the architecture contract and source requirements to define the app-config contract and `src/config.rs` interface for command-line configurable live and export quality, optional explicit export dimensions, default active-monitor physical-pixel export behavior, deterministic smoke seeds, and runtime-only settings that are not persisted between launches. Keep quality state independent from renderer internals so adaptive behavior can be verified without a live window.
+      status: todo
+      workflow: implement
+      deps:
+        - bootstrap-rust-workspace-and-architecture-contract
+      context_files:
+        - IDEA.md
+        - PRD.md
+        - docs/contracts/architecture.md
+        - src/lib.rs
+      component: app-config-quality
+      owns_paths:
+        - src/config.rs
+        - src/quality/**
+        - tests/config_*.rs
+        - tests/quality_*.rs
+        - docs/contracts/app-config.md
+      reads_contracts:
+        - docs/contracts/architecture.md
+      provides_contracts:
+        - docs/contracts/app-config.md
+      conflicts_with:
+        - implement-adaptive-quality-performance
+        - stabilize-adaptive-quality-integration-if-needed
+      acceptance:
+        - The app-config contract pins command-line flags as the v1 quality configuration mechanism and documents that these settings are runtime-only and not persisted.
+        - Config defaults include separate live and export iteration counts, adaptive quality thresholds, optional export supersampling or antialiasing settings when implemented, deterministic smoke-test palette seed support, and optional explicit export width and height.
+        - When explicit export dimensions are absent, config resolution policy delegates to the active monitor physical pixel dimensions rather than logical window size.
+        - Quality state exposes current live iteration count, export iteration count, current render resolution, export resolution policy, and adaptive movement or idle state for later details overlay consumption.
+        - Unit tests cover CLI/default parsing, runtime-only behavior, live/export quality separation, explicit export-dimension override, and active-monitor default policy without requiring a display server.
+        - Leave short task notes describing what was learned in this phase, including discoveries or plan adjustments that matter if this project is re-planned and rerun in a fresh environment.
+      verify_commands:
+        - cargo fmt --check
+        - cargo test --test config_defaults --test quality_policy
+        - cargo clippy --all-targets -- -D warnings
+      commit_message: 'feat: add app config and quality policy'
+    - id: implement-fractal-state-and-palette-domain
+      title: Implement fractal state and palette domain
+      details: Implement the pure domain layer for Mandelbrot and Julia exploration. Fill the fractal-domain contract and code for the standard full Mandelbrot start view, Mandelbrot and Julia modes using z^2 + c, viewport center and zoom state, Julia parameter state, deriving Julia c from the current Mandelbrot center, zoom-centered zooming, zoom-scaled pan and Julia edit steps, random palette generation with a seed or equivalent identifier, and no dependency on windowing, GPU, export, or overlay concerns.
+      status: todo
+      workflow: implement
+      deps:
+        - define-app-config-and-quality-policy
+      context_files:
+        - IDEA.md
+        - PRD.md
+        - docs/contracts/architecture.md
+        - docs/contracts/app-config.md
+        - src/config.rs
+        - src/quality
+      component: fractal-core
+      owns_paths:
+        - src/fractal/**
+        - src/palette/**
+        - tests/fractal_*.rs
+        - tests/palette_*.rs
+        - docs/contracts/fractal-domain.md
+      reads_contracts:
+        - docs/contracts/architecture.md
+        - docs/contracts/app-config.md
+      provides_contracts:
+        - docs/contracts/fractal-domain.md
+      acceptance:
+        - The default state starts in Mandelbrot mode at the standard full Mandelbrot view with a generated random palette seed.
+        - Mandelbrot and Julia coordinate calculations are represented explicitly for z^2 + c, with CPU-side state stored at sufficient precision for normal double-precision viewport coordinates.
+        - Pan, zoom, and Julia parameter edit step calculations scale with zoom level so keyboard navigation remains useful at different magnifications.
+        - Deriving Julia c from the current Mandelbrot center switches to Julia mode while preserving viewport and palette state required by export.
+        - Unit tests cover initial state, mode switching data, palette seed identity, zoom-scaled movement, Julia c from Mandelbrot center, and deterministic palette output for a fixed seed.
+        - Leave short task notes describing what was learned in this phase, including discoveries or plan adjustments that matter if this project is re-planned and rerun in a fresh environment.
+      verify_commands:
+        - cargo fmt --check
+        - cargo test --test fractal_domain --test palette_seed
+        - cargo clippy --all-targets -- -D warnings
+      commit_message: 'feat: add fractal domain state and palettes'
+    - id: implement-keyboard-action-model
+      title: Implement keyboard action state machine
+      details: Implement a testable keyboard action model and shared app state that maps required keys to deterministic state transitions or command requests without depending on a live window. Fill the interaction contract, including the export request command and status/error data shape consumed later by overlays and export wiring. Cover W/A/S/D panning, J/K zoom, Tab mode toggle, C deriving Julia c from Mandelbrot center and switching to Julia mode, E Julia edit mode, Arrow and Shift+Arrow Julia parameter edits, R palette regeneration, P export request, I details overlay, H and ? help overlay, F fullscreen request, Esc overlay/edit/fullscreen behavior, and Q quit request. Keep pointer, wheel, touch, undo, history, presets, remapping, persistence, network, and wallpaper behavior out of scope.
+      status: todo
+      workflow: implement
+      deps:
+        - implement-fractal-state-and-palette-domain
+      context_files:
+        - docs/contracts/architecture.md
+        - docs/contracts/app-config.md
+        - docs/contracts/fractal-domain.md
+        - src/fractal
+        - src/palette
+        - src/quality
+      component: interaction-state
+      owns_paths:
+        - src/app/mod.rs
+        - src/app/input.rs
+        - src/app/state.rs
+        - src/app/status.rs
+        - tests/input_*.rs
+        - tests/state_*.rs
+        - docs/contracts/interaction.md
+      reads_contracts:
+        - docs/contracts/architecture.md
+        - docs/contracts/app-config.md
+        - docs/contracts/fractal-domain.md
+      provides_contracts:
+        - docs/contracts/interaction.md
+      acceptance:
+        - Every required keybinding from the PRD has a named action and deterministic state transition or command request, including P as an export request that later export code can consume without editing input ownership.
+        - Esc closes active overlays before leaving Julia edit mode, and leaves fullscreen only when no overlay or edit mode is active; Esc does nothing in normal non-fullscreen operation.
+        - The status/error data model supports initialization and export failures, non-critical status messages that do not interrupt exploration, and no required success confirmation for export.
+        - The action model remains fully keyboard-operable and does not introduce required mouse, touchpad, touchscreen, network, persistence, account, preset, manual palette editor, alternate formula, video, or wallpaper behavior.
+        - Unit tests cover all required keybindings, modifier behavior for Shift+Arrow, export and fullscreen requests, quit request, overlay toggles, and Esc priority.
+        - Leave short task notes describing what was learned in this phase, including discoveries or plan adjustments that matter if this project is re-planned and rerun in a fresh environment.
+      verify_commands:
+        - cargo fmt --check
+        - cargo test --test input_bindings --test state_transitions
+        - cargo clippy --all-targets -- -D warnings
+      commit_message: 'feat: add keyboard action model'
+    - id: implement-gpu-fractal-renderer
+      title: Implement GPU fractal renderer
+      details: Implement the wgpu rendering component for Mandelbrot and Julia views behind a single render request interface. Fill the rendering contract, consume viewport, Julia parameter, palette seed, current quality settings, and export dimensions from the domain/config layers, and provide an offscreen smoke harness that can render deterministic PNG artifacts without a display server. Investigate practical GPU coordinate precision on the chosen wgpu/WGSL path; use normal GPU double precision where the target stack supports it, and document any fallback or precision limit in the rendering contract while preserving GPU acceleration wherever it improves rendering speed. For arbitrary export aspect ratios, preserve the viewport center and fill the requested pixel dimensions by recalculating the complex-plane extents from the requested aspect ratio, with no letterboxing and no stretched pixels.
+      status: todo
+      workflow: implement
+      deps:
+        - implement-fractal-state-and-palette-domain
+      context_files:
+        - docs/contracts/architecture.md
+        - docs/contracts/app-config.md
+        - docs/contracts/fractal-domain.md
+        - src/config.rs
+        - src/fractal
+        - src/palette
+        - src/quality
+      component: fractal-renderer
+      owns_paths:
+        - src/render/**
+        - src/bin/fractals-render-smoke.rs
+        - shaders/**
+        - tests/render_*.rs
+        - docs/contracts/rendering.md
+      reads_contracts:
+        - docs/contracts/architecture.md
+        - docs/contracts/app-config.md
+        - docs/contracts/fractal-domain.md
+      provides_contracts:
+        - docs/contracts/rendering.md
+      conflicts_with:
+        - address-render-precision-tech-debt-if-needed
+      acceptance:
+        - The renderer can draw Mandelbrot and Julia images from the same public render request interface without overlay, status, or error text.
+        - Palette generation affects rendered color output and preserves a seed or equivalent identifier for overlay and export use.
+        - Live and export render requests can use different iteration counts and sampling settings through the quality config.
+        - Offscreen smoke rendering supports fixed palette seed, fixed iteration count, fixed dimensions, nonblank assertions, and same-input byte or structural comparison to prove deterministic output.
+        - The rendering contract records the actual coordinate precision strategy and explicitly triggers the precision tech-debt task if a double-single emulation layer, precision shim, or broad fallback abstraction is needed because true shader f64 is impractical.
+        - Leave short task notes describing what was learned in this phase, including discoveries or plan adjustments that matter if this project is re-planned and rerun in a fresh environment.
+      verify_commands:
+        - cargo fmt --check
+        - cargo test --test render_requests --test render_determinism
+        - cargo run --bin fractals-render-smoke -- --mode mandelbrot --width 320 --height 180 --palette-seed 12345 --iterations 256 --assert-nonblank --assert-deterministic --out .vibedrive/artifacts/render-smoke/mandelbrot.png
+        - cargo run --bin fractals-render-smoke -- --mode julia --width 320 --height 180 --palette-seed 12345 --iterations 256 --assert-nonblank --assert-deterministic --out .vibedrive/artifacts/render-smoke/julia.png
+        - cargo clippy --all-targets -- -D warnings
+      commit_message: 'feat: add wgpu Mandelbrot and Julia renderer'
+    - id: address-render-precision-tech-debt-if-needed
+      title: Address renderer precision abstraction if needed
+      details: Execute this bounded tech-debt task only if `implement-gpu-fractal-renderer` discovers that normal GPU double precision is impractical and the chosen fallback is expected to require a reusable double-single arithmetic path, shader precision shim, or broad renderer-domain conversion abstraction. If the renderer can satisfy the PRD with native practical precision or a small localized fallback, record that no standalone precision debt was triggered and avoid source churn. When triggered, isolate the precision abstraction behind the rendering contract so later renderer, export, and quality tasks do not duplicate precision logic or infer it from broad context.
+      status: todo
+      workflow: implement
+      deps:
+        - implement-gpu-fractal-renderer
+      context_files:
+        - docs/contracts/rendering.md
+        - docs/contracts/fractal-domain.md
+        - src/render
+        - shaders
+      component: fractal-renderer
+      owns_paths:
+        - src/render/precision.rs
+        - src/render/precision/**
+        - shaders/precision.wgsl
+        - tests/render_precision_*.rs
+      reads_contracts:
+        - docs/contracts/rendering.md
+        - docs/contracts/fractal-domain.md
+      conflicts_with:
+        - implement-gpu-fractal-renderer
+      acceptance:
+        - The task is treated as triggered only by expected broad precision-abstraction risk documented in the rendering task notes, not by a fixed schedule or post-hoc changed-file count.
+        - If triggered, precision conversion and shader arithmetic are centralized behind a tested renderer-owned interface rather than duplicated across export, adaptive quality, or domain code.
+        - If not triggered, the task records the reason in phase notes and does not weaken the PRD requirement to use normal GPU double precision where practical.
+        - Tests compare precision helper behavior against CPU f64 reference cases at representative Mandelbrot and Julia coordinates.
+        - Leave short task notes describing what was learned in this phase, including discoveries or plan adjustments that matter if this project is re-planned and rerun in a fresh environment.
+      verify_commands:
+        - cargo fmt --check
+        - cargo test --all-targets render_precision
+        - cargo clippy --all-targets -- -D warnings
+      commit_message: 'refactor: isolate renderer precision strategy'
+    - id: integrate-window-event-loop
+      title: Integrate desktop window and event loop
+      details: Build the native desktop shell with winit and wgpu initialization behind the windowing contract. The app must launch into a normal window for testing, render the fractal as the primary visual focus, process keyboard actions from the input model, expose runtime command hooks for later export handling without owning export code, support fullscreen toggling with F and Esc behavior, quit with Q, and expose active/focused monitor information needed by export. Initialization failures for GPU, surface, or rendering setup should be reported clearly enough to diagnose on the target machine. Add a dedicated window smoke binary with a headless/offscreen mode or prerequisite gate so execution agents can self-verify outside a live Hyprland display.
+      status: todo
+      workflow: implement
+      deps:
+        - implement-keyboard-action-model
+        - address-render-precision-tech-debt-if-needed
+      context_files:
+        - docs/contracts/architecture.md
+        - docs/contracts/app-config.md
+        - docs/contracts/fractal-domain.md
+        - docs/contracts/interaction.md
+        - docs/contracts/rendering.md
+        - src/app/input.rs
+        - src/app/state.rs
+        - src/app/status.rs
+        - src/render
+      component: desktop-window
+      owns_paths:
+        - src/main.rs
+        - src/app/window.rs
+        - src/app/runtime.rs
+        - src/app/monitor.rs
+        - src/bin/fractals-window-smoke.rs
+        - tests/window_*.rs
+        - tests/monitor_*.rs
+        - docs/contracts/windowing.md
+      reads_contracts:
+        - docs/contracts/architecture.md
+        - docs/contracts/app-config.md
+        - docs/contracts/fractal-domain.md
+        - docs/contracts/interaction.md
+        - docs/contracts/rendering.md
+      provides_contracts:
+        - docs/contracts/windowing.md
+      conflicts_with:
+        - integrate-export-trigger-and-error-channel
+      acceptance:
+        - Running the app opens a normal desktop window by default and starts in Mandelbrot mode with a random palette.
+        - The event loop routes all required keyboard controls through the input model and does not require click, drag, wheel, pointer, touch, or mobile interaction.
+        - Fullscreen toggle behavior works through F, and Esc follows the interaction contract when overlays, edit mode, and fullscreen are active.
+        - The windowing layer exposes current render resolution and focused-window monitor candidates using physical pixel dimensions, including a documented strategy for winit MonitorHandle and Hyprland monitor data cross-checks.
+        - The dedicated window smoke harness can simulate key sequences such as Tab, C, E, Arrow, R, F, Esc, I, H, and Q in headless-safe mode or emit a clear skipped-target artifact without hanging.
+        - Leave short task notes describing what was learned in this phase, including discoveries or plan adjustments that matter if this project is re-planned and rerun in a fresh environment.
+      verify_commands:
+        - cargo fmt --check
+        - cargo test --test window_runtime --test monitor_resolution
+        - cargo run --bin fractals-window-smoke -- --headless-ok --frames 3 --simulate-keys "Tab C E Left Right R F Esc I H Q" --out .vibedrive/artifacts/window-smoke/startup.json
+        - cargo clippy --all-targets -- -D warnings
+      commit_message: 'feat: integrate winit desktop event loop'
+    - id: implement-overlays-and-error-surface
+      title: Implement help, details, and error overlays
+      details: Implement the minimal overlay UI on top of the fractal view without owning app command or status state. Fill the overlays contract by consuming the interaction status/error model and render/instrumentation data. The default UI should remain immersive, with overlays hidden until toggled. The help overlay must list every supported keyboard control. The details overlay must show current fractal mode, center X, center Y, zoom scale, iteration count, Julia parameter real and imaginary components, palette seed or identifier, current render resolution, and export resolution. Overlay text must remain readable against varied fractal backgrounds with legible sizing and sufficient contrast. Export and initialization errors must be displayable in-app, successful export does not need confirmation, and non-critical status messages should not interrupt exploration.
+      status: todo
+      workflow: implement
+      deps:
+        - integrate-window-event-loop
+      context_files:
+        - docs/contracts/architecture.md
+        - docs/contracts/app-config.md
+        - docs/contracts/fractal-domain.md
+        - docs/contracts/interaction.md
+        - docs/contracts/rendering.md
+        - docs/contracts/windowing.md
+        - src/app/state.rs
+        - src/app/status.rs
+        - src/app/window.rs
+      component: overlays-ui
+      owns_paths:
+        - src/ui/**
+        - src/bin/fractals-ui-smoke.rs
+        - tests/overlay_*.rs
+        - docs/contracts/overlays.md
+      reads_contracts:
+        - docs/contracts/architecture.md
+        - docs/contracts/app-config.md
+        - docs/contracts/fractal-domain.md
+        - docs/contracts/interaction.md
+        - docs/contracts/rendering.md
+        - docs/contracts/windowing.md
+      provides_contracts:
+        - docs/contracts/overlays.md
+      acceptance:
+        - The default app view shows the fractal as the primary focus with only minimal overlay chrome visible by default.
+        - The help overlay lists W, A, S, D, J, K, Tab, C, E, Left, Right, Up, Down, Shift+Arrow, R, P, I, H, ?, F, Esc, and Q controls.
+        - The details overlay displays every required render, fractal, Julia, palette, current resolution, and export resolution field, including the active iteration count from quality instrumentation.
+        - 'Overlay rendering uses a concrete automated readability check: the UI smoke harness renders fixed-seed fractal backgrounds, samples text/background regions, and asserts WCAG AA contrast or records a failing artifact.'
+        - A deterministic UI smoke harness captures help and details overlay PNG artifacts, asserts expected overlay text labels, and verifies that export success is not shown as a required confirmation while errors can be shown.
+        - Leave short task notes describing what was learned in this phase, including discoveries or plan adjustments that matter if this project is re-planned and rerun in a fresh environment.
+      verify_commands:
+        - cargo fmt --check
+        - cargo test --test overlay_content --test overlay_contrast
+        - cargo run --bin fractals-ui-smoke -- --overlay help --palette-seed 12345 --assert-text --assert-contrast-aa --out .vibedrive/artifacts/ui/help.png
+        - cargo run --bin fractals-ui-smoke -- --overlay details --palette-seed 12345 --assert-text --assert-contrast-aa --out .vibedrive/artifacts/ui/details.png
+        - cargo clippy --all-targets -- -D warnings
+      commit_message: 'feat: add help details and error overlays'
+    - id: implement-adaptive-quality-performance
+      title: Implement adaptive live quality and performance instrumentation
+      details: Add the adaptive quality loop within the quality policy and renderer interfaces already established by app-config and rendering contracts. Live interaction should target 60 FPS where practical on the target machine, may lower quality during active movement, and should refine after input stops. Export quality remains independently configurable and higher than live quality when practical. Add frame timing and render-resolution instrumentation that feeds the details overlay through existing state contracts without taking ownership of runtime, overlay, or export files.
+      status: todo
+      workflow: implement
+      deps:
+        - implement-overlays-and-error-surface
+      context_files:
+        - docs/contracts/app-config.md
+        - docs/contracts/rendering.md
+        - docs/contracts/overlays.md
+        - src/quality
+        - src/render
+        - src/ui
+      component: app-config-quality
+      owns_paths:
+        - src/quality/**
+        - tests/quality_*.rs
+      reads_contracts:
+        - docs/contracts/app-config.md
+        - docs/contracts/rendering.md
+        - docs/contracts/overlays.md
+      conflicts_with:
+        - define-app-config-and-quality-policy
+        - stabilize-adaptive-quality-integration-if-needed
+      acceptance:
+        - Live rendering can switch to lower-cost quality settings during active pan, zoom, or Julia parameter edits, then refine after input becomes idle.
+        - Export render quality remains independently configurable and can use higher iteration counts, supersampling, antialiasing, or equivalent quality improvements when practical.
+        - Frame timing, active iteration count, current render resolution, and export resolution are exposed through existing quality/state interfaces for the details overlay.
+        - Automated tests cover adaptive state transitions, quality config boundaries, and instrumentation output without enforcing an exact 60 FPS gate off the target machine.
+        - A render benchmark or smoke command records frame timing evidence with fixed seed, dimensions, and iteration settings for later target-system checkpoint review.
+        - Leave short task notes describing what was learned in this phase, including discoveries or plan adjustments that matter if this project is re-planned and rerun in a fresh environment.
+      verify_commands:
+        - cargo fmt --check
+        - cargo test --test quality_policy --test quality_adaptive
+        - cargo run --bin fractals-render-smoke -- --benchmark-frames 120 --width 640 --height 360 --palette-seed 12345 --iterations 256 --out .vibedrive/artifacts/render-smoke/perf.json
+        - cargo clippy --all-targets -- -D warnings
+      commit_message: 'feat: add adaptive render quality instrumentation'
+    - id: checkpoint-interactive-explorer
+      title: Checkpoint interactive explorer behavior
+      details: Run a milestone checkpoint for the interactive explorer before export work. Verify that the app launches, starts in Mandelbrot mode with a random palette, supports keyboard-only exploration, toggles Julia mode and Julia edit mode, regenerates palettes, toggles fullscreen and overlays, renders readable help/details overlays, and preserves target-platform and non-goal constraints. This checkpoint is read-only by default; if it discovers a regression, route the fix to the owning component task or trigger the adaptive-quality tech-debt task when the issue is structural.
+      status: todo
+      workflow: checkpoint
+      deps:
+        - implement-adaptive-quality-performance
+      context_files:
+        - IDEA.md
+        - PRD.md
+        - docs/contracts/architecture.md
+        - docs/contracts/app-config.md
+        - docs/contracts/fractal-domain.md
+        - docs/contracts/interaction.md
+        - docs/contracts/rendering.md
+        - docs/contracts/windowing.md
+        - docs/contracts/overlays.md
+      component: verification
+      reads_contracts:
+        - docs/contracts/architecture.md
+        - docs/contracts/app-config.md
+        - docs/contracts/fractal-domain.md
+        - docs/contracts/interaction.md
+        - docs/contracts/rendering.md
+        - docs/contracts/windowing.md
+        - docs/contracts/overlays.md
+      acceptance:
+        - The interactive app meets the launch, Mandelbrot default view, random palette, keyboard exploration, Julia switching, Julia parameter editing, palette randomization, fullscreen, and overlay success criteria except for PNG export.
+        - The help overlay lists every supported keyboard control and the details overlay displays all required non-export and export-resolution fields even before export is fully implemented.
+        - The fractal view remains the primary visual focus and overlay text remains readable in deterministic captured evidence.
+        - No mouse, mobile, persistence, preset, share-link, alternate-formula, 3D, video, cloud, network, or wallpaper-setting behavior has been introduced.
+        - If the checkpoint discovers that adaptive scheduling fights renderer or runtime scheduling across component boundaries, it explicitly triggers `stabilize-adaptive-quality-integration-if-needed` with the expected breadth and risk recorded.
+        - Leave short checkpoint notes describing what was learned in this phase, including discoveries or plan adjustments that matter if this project is re-planned and rerun in a fresh environment.
+      verify_commands:
+        - cargo fmt --check
+        - cargo test --all-targets
+        - cargo run --bin fractals-render-smoke -- --mode mandelbrot --width 320 --height 180 --palette-seed 12345 --iterations 256 --assert-nonblank --assert-deterministic --out .vibedrive/artifacts/checkpoints/interactive-mandelbrot.png
+        - cargo run --bin fractals-ui-smoke -- --overlay help --palette-seed 12345 --assert-text --assert-contrast-aa --out .vibedrive/artifacts/checkpoints/interactive-help.png
+        - cargo run --bin fractals-ui-smoke -- --overlay details --palette-seed 12345 --assert-text --assert-contrast-aa --out .vibedrive/artifacts/checkpoints/interactive-details.png
+        - cargo run --bin fractals-window-smoke -- --headless-ok --frames 5 --simulate-keys "Tab C E Left Right R F Esc I H" --out .vibedrive/artifacts/checkpoints/interactive-window.json
+        - cargo clippy --all-targets -- -D warnings
+      commit_message: 'test: checkpoint interactive fractal explorer'
+    - id: stabilize-adaptive-quality-integration-if-needed
+      title: Stabilize adaptive quality integration if checkpoint requires it
+      details: Execute this bounded tech-debt task only if the interactive checkpoint records a structural issue where adaptive quality, renderer scheduling, or runtime redraw timing is expected to require a new shared abstraction or risky coupling to fix. Do not run this as a generic cleanup task. When triggered, keep edits inside the quality component and renderer-owned integration interfaces already documented by contracts; route any runtime changes back through the windowing owner rather than taking broad source ownership.
+      status: todo
+      workflow: implement
+      deps:
+        - checkpoint-interactive-explorer
+      context_files:
+        - docs/contracts/app-config.md
+        - docs/contracts/rendering.md
+        - docs/contracts/windowing.md
+        - docs/contracts/overlays.md
+        - src/quality
+        - src/render
+      component: app-config-quality
+      owns_paths:
+        - src/quality/scheduler.rs
+        - src/quality/adaptive.rs
+        - tests/quality_integration_*.rs
+      reads_contracts:
+        - docs/contracts/app-config.md
+        - docs/contracts/rendering.md
+        - docs/contracts/windowing.md
+        - docs/contracts/overlays.md
+      conflicts_with:
+        - define-app-config-and-quality-policy
+        - implement-adaptive-quality-performance
+      acceptance:
+        - The task is triggered only by a checkpoint note describing expected broad scheduling or coupling risk, not by elapsed time, a fixed schedule, or changed-file counts.
+        - If triggered, the adaptive scheduler exposes a stable interface that renderer and overlay instrumentation can consume without duplicating timing policy.
+        - If not triggered, the task records that no structural adaptive-quality follow-up was required and does not weaken the 60 FPS target where practical.
+        - Automated tests cover the discovered structural scheduling case and remain runnable without a live display or target Hyprland session.
+        - Leave short task notes describing what was learned in this phase, including discoveries or plan adjustments that matter if this project is re-planned and rerun in a fresh environment.
+      verify_commands:
+        - cargo fmt --check
+        - cargo test --all-targets quality_integration
+        - cargo clippy --all-targets -- -D warnings
+      commit_message: 'refactor: stabilize adaptive quality scheduling'
+    - id: implement-png-export-pipeline
+      title: Implement PNG export pipeline
+      details: Implement PNG export behind the export contract and controller without taking ownership of keyboard input, runtime, or status state. Export to ~/Pictures with timestamp-based filenames by default, render only the current fractal image, and exclude help overlays, details overlays, status messages, and error text. The default export resolution must be the physical pixel dimensions of the active monitor containing the focused app window, including Hyprland systems with monitor scaling. Preserve IDEA.md by supporting explicit configured export size for arbitrary-resolution screenshots while defaulting to the current active monitor physical resolution. Export must capture current fractal mode, viewport, Julia parameters, and color palette, use higher quality than interactive preview when practical, surface export errors through the existing status/error channel, and never automatically set the wallpaper.
+      status: todo
+      workflow: implement
+      deps:
+        - stabilize-adaptive-quality-integration-if-needed
+      context_files:
+        - IDEA.md
+        - PRD.md
+        - docs/contracts/architecture.md
+        - docs/contracts/app-config.md
+        - docs/contracts/fractal-domain.md
+        - docs/contracts/interaction.md
+        - docs/contracts/rendering.md
+        - docs/contracts/windowing.md
+        - docs/contracts/overlays.md
+        - src/app/monitor.rs
+        - src/app/status.rs
+        - src/render
+      component: export-pipeline
+      owns_paths:
+        - src/export/**
+        - src/app/export_controller.rs
+        - src/bin/fractals-export-smoke.rs
+        - tests/export_*.rs
+        - tests/fixtures/export/**
+        - docs/contracts/export.md
+      reads_contracts:
+        - docs/contracts/architecture.md
+        - docs/contracts/app-config.md
+        - docs/contracts/fractal-domain.md
+        - docs/contracts/interaction.md
+        - docs/contracts/rendering.md
+        - docs/contracts/windowing.md
+        - docs/contracts/overlays.md
+      provides_contracts:
+        - docs/contracts/export.md
+      acceptance:
+        - The export controller accepts a P-triggered export request carrying the current fractal mode, viewport, Julia parameter values, and active palette seed or identifier.
+        - The default export destination is ~/Pictures with timestamp-based filenames, and tests use temporary destinations without writing real user images unless explicitly running the app.
+        - Default export dimensions come from the active monitor physical pixel resolution, not scaled logical or window dimensions, with fixture tests for Hyprland monitor-scaling JSON and the focused-window active monitor rule.
+        - An explicit configured export width and height can override the default resolution for arbitrary-resolution screenshots; the renderer preserves viewport center and recalculates complex-plane extents to fill the requested aspect ratio without letterboxing or pixel stretching.
+        - Exported PNGs contain only fractal pixels and pass an automated purity check that compares fixed-seed export output against overlay-on UI captures to assert no help, details, status, or error pixels leaked into the export.
+        - Export errors are shown in-app through the existing status/error channel, successful export does not require on-screen confirmation, and the app never sets the exported PNG as the desktop wallpaper.
+        - Leave short task notes describing what was learned in this phase, including discoveries or plan adjustments that matter if this project is re-planned and rerun in a fresh environment.
+      verify_commands:
+        - cargo fmt --check
+        - cargo test --test export_paths --test export_monitor_resolution --test export_pixel_purity
+        - cargo run --bin fractals-export-smoke -- --mode mandelbrot --width 384 --height 216 --palette-seed 12345 --iterations 512 --assert-dimensions 384x216 --assert-fractal-only --out .vibedrive/artifacts/export/mandelbrot.png
+        - cargo run --bin fractals-export-smoke -- --mode julia --width 384 --height 216 --palette-seed 12345 --iterations 512 --assert-dimensions 384x216 --assert-fractal-only --out .vibedrive/artifacts/export/julia.png
+        - cargo clippy --all-targets -- -D warnings
+      commit_message: 'feat: add active monitor PNG export'
+    - id: integrate-export-trigger-and-error-channel
+      title: Integrate export trigger and error channel
+      details: Wire the export controller into the runtime command hook established by the windowing task. This is the explicit cross-component integration checkpoint for P-triggered export and in-app export error display; it reads export, interaction, windowing, and overlay contracts, but its edit authority is limited to desktop-window runtime wiring. Do not edit input bindings, overlay rendering, renderer internals, or export implementation here unless the owning component contract is revised by its owner first.
+      status: todo
+      workflow: implement
+      deps:
+        - implement-png-export-pipeline
+      context_files:
+        - docs/contracts/interaction.md
+        - docs/contracts/windowing.md
+        - docs/contracts/overlays.md
+        - docs/contracts/export.md
+        - src/app/runtime.rs
+        - src/app/monitor.rs
+        - src/app/status.rs
+        - src/app/export_controller.rs
+      component: desktop-window
+      owns_paths:
+        - src/app/runtime.rs
+        - tests/window_export_*.rs
+      reads_contracts:
+        - docs/contracts/interaction.md
+        - docs/contracts/windowing.md
+        - docs/contracts/overlays.md
+        - docs/contracts/export.md
+      conflicts_with:
+        - integrate-window-event-loop
+      acceptance:
+        - Runtime handling of the P export command invokes the export controller with current app state, active monitor physical-pixel resolution policy, and quality/export config.
+        - Export errors flow into the existing status/error channel and are visible to overlays without requiring successful export confirmation.
+        - The integration does not introduce mouse-required interaction, persistence, wallpaper setting, network behavior, or edits outside runtime wiring ownership.
+        - Automated integration tests simulate P from keyboard input through runtime dispatch into a temporary export destination and verify error propagation on forced export failure.
+        - Leave short task notes describing what was learned in this phase, including discoveries or plan adjustments that matter if this project is re-planned and rerun in a fresh environment.
+      verify_commands:
+        - cargo fmt --check
+        - cargo test --test window_export_runtime
+        - cargo run --bin fractals-window-smoke -- --headless-ok --frames 5 --simulate-keys "P" --export-dest .vibedrive/artifacts/window-export --out .vibedrive/artifacts/window-export/export.json
+        - cargo clippy --all-targets -- -D warnings
+      commit_message: 'feat: wire export command into runtime'
+    - id: add-full-verification-suite
+      title: Add full verification scripts and target smoke checks
+      details: Add the project-level verification harnesses that execution agents and the operator can run without manual interpretation. Keep component tests attached to their implementation, and use this task for cross-component orchestration, target-system smoke checks, artifact capture, no-orphan-test checks, and source-level non-goal checks. Include a full regression script, offscreen render/export smoke artifact capture, overlay snapshot capture, WCAG contrast checks for overlay readability, export pixel-purity assertions, deterministic render comparison, and a target Hyprland script that verifies active monitor physical-pixel export behavior using hyprctl or the chosen monitor integration. The target script must support a self-verification mode that records missing Arch, Hyprland, NVIDIA, display, or hyprctl prerequisites as an explicit environmental blocker artifact instead of hanging or failing ambiguously on non-target hosts.
+      status: todo
+      workflow: implement
+      deps:
+        - integrate-export-trigger-and-error-channel
+      context_files:
+        - docs/contracts/architecture.md
+        - docs/contracts/app-config.md
+        - docs/contracts/fractal-domain.md
+        - docs/contracts/interaction.md
+        - docs/contracts/rendering.md
+        - docs/contracts/windowing.md
+        - docs/contracts/overlays.md
+        - docs/contracts/export.md
+        - src/bin
+        - tests
+      component: verification
+      owns_paths:
+        - scripts/**
+        - tests/integration_*.rs
+        - tests/fixtures/integration/**
+        - docs/contracts/verification.md
+      reads_contracts:
+        - docs/contracts/architecture.md
+        - docs/contracts/app-config.md
+        - docs/contracts/fractal-domain.md
+        - docs/contracts/interaction.md
+        - docs/contracts/rendering.md
+        - docs/contracts/windowing.md
+        - docs/contracts/overlays.md
+        - docs/contracts/export.md
+      provides_contracts:
+        - docs/contracts/verification.md
+      acceptance:
+        - A full verification script runs formatting, all tests, clippy, deterministic render smoke, export smoke, overlay artifact capture, contrast checks, export pixel-purity checks, and key-simulation window smoke.
+        - A target Hyprland verification script checks active-monitor physical-pixel export behavior on the intended Arch Linux Hyprland NVIDIA machine and, with `--record-blocker-if-unavailable`, writes a clear environmental blocker artifact when required target prerequisites are unavailable.
+        - Verification includes a grep or static check proving the app does not invoke wallpaper-setting tools or APIs such as hyprpaper, swaybg, feh background flags, or hyprctl wallpaper behavior.
+        - Verification includes a no-orphan-test-file check so `tests/*.rs` files are covered by either full `cargo test --all-targets` or documented component-specific commands.
+        - Verification artifacts are written under .vibedrive/artifacts or another documented ignored path and do not pollute source-controlled outputs.
+        - The verification contract documents deterministic offscreen checks, live desktop checks, target-only checks, blocker artifact semantics, and how agents should interpret target prerequisites outside the intended machine.
+        - Leave short task notes describing what was learned in this phase, including discoveries or plan adjustments that matter if this project is re-planned and rerun in a fresh environment.
+      verify_commands:
+        - cargo fmt --check
+        - cargo test --all-targets
+        - scripts/verify_all.sh
+        - scripts/verify_target_hyprland.sh --record-blocker-if-unavailable
+        - cargo clippy --all-targets -- -D warnings
+      commit_message: 'test: add full verification and target smoke suite'
+    - id: checkpoint-final-release
+      title: Checkpoint final target release criteria
+      details: 'Run the final milestone checkpoint against IDEA.md and PRD.md. Verify the complete desktop app on the target system where possible: launch, keyboard-only exploration, responsive pan and zoom, Mandelbrot and Julia modes, Julia parameter editing, palette randomization, minimal overlays, details and help content, fullscreen behavior, export to ~/Pictures, arbitrary configured export resolution, active monitor physical-pixel default export on Hyprland scaling, exported image purity, error display, and all stated non-goals. This checkpoint is read-only by default; route any required fixes back to the owning component or record remaining external dependency blockers.'
+      status: todo
+      workflow: checkpoint
+      deps:
+        - add-full-verification-suite
+      context_files:
+        - IDEA.md
+        - PRD.md
+        - docs/contracts/architecture.md
+        - docs/contracts/app-config.md
+        - docs/contracts/fractal-domain.md
+        - docs/contracts/interaction.md
+        - docs/contracts/rendering.md
+        - docs/contracts/windowing.md
+        - docs/contracts/overlays.md
+        - docs/contracts/export.md
+        - docs/contracts/verification.md
+        - scripts/verify_all.sh
+        - scripts/verify_target_hyprland.sh
+      component: verification
+      reads_contracts:
+        - docs/contracts/architecture.md
+        - docs/contracts/app-config.md
+        - docs/contracts/fractal-domain.md
+        - docs/contracts/interaction.md
+        - docs/contracts/rendering.md
+        - docs/contracts/windowing.md
+        - docs/contracts/overlays.md
+        - docs/contracts/export.md
+        - docs/contracts/verification.md
+      acceptance:
+        - The final app satisfies every success criterion in PRD.md and every explicit idea requirement in IDEA.md, including quick keyboard zoom, color scheme changes through random palette regeneration, Julia parameter changes, and screenshots at any configured resolution defaulting to active monitor physical resolution.
+        - Full verification passes through scripts/verify_all.sh, and target-system verification either passes on the intended Arch Linux Hyprland NVIDIA machine or records a clear external blocker that prevents claiming target-specific completion.
+        - Exported PNG artifacts are timestamped, written to ~/Pictures during real app use, match the expected dimensions, exclude overlays and status/error text, and are not applied as wallpaper automatically.
+        - The help overlay lists every keyboard control, and the details overlay displays mode, center X, center Y, zoom scale, iteration count, Julia real and imaginary values, palette identifier, current render resolution, and export resolution.
+        - The project has no introduced support surface for non-goals such as mouse-required interaction, mobile, presets, undo history, share links, manual palette editing, alternate formulas, 3D fractals, video export, accounts, cloud sync, network features, or automatic wallpaper setting.
+        - Leave short checkpoint notes describing what was learned in this phase and consolidate them into .vibedrive/artifacts/phase-notes-summary.md, including discoveries or plan adjustments that matter if this project is re-planned and rerun in a fresh environment.
+      verify_commands:
+        - cargo fmt --check
+        - cargo test --all-targets
+        - scripts/verify_all.sh
+        - scripts/verify_target_hyprland.sh --record-blocker-if-unavailable
+        - cargo clippy --all-targets -- -D warnings
+      commit_message: 'test: checkpoint final fractal explorer release'

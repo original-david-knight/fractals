@@ -1,0 +1,4 @@
+tasks:
+    - id: bootstrap-rust-workspace-and-architecture-contract
+      status: done
+      notes: Preserved active-monitor physical-pixel default export plus arbitrary CLI width/height overrides. The plan gives only foundation ownership of src/lib.rs, so the contract records a narrow module-registry handoff for later file-backed component modules; the only extra-path write is this required Vibedrive result.
