@@ -20,7 +20,8 @@ pub mod palette;
 pub mod quality;
 
 /// wgpu fractal renderer namespace.
-pub mod renderer {}
+#[path = "render/mod.rs"]
+pub mod renderer;
 
 /// Minimal overlay UI namespace.
 pub mod ui {}

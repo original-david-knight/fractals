@@ -297,7 +297,7 @@ tasks:
     - id: implement-gpu-fractal-renderer
       title: Implement GPU fractal renderer
       details: Implement the wgpu rendering component for Mandelbrot and Julia views behind a single render request interface. Fill the rendering contract, consume viewport, Julia parameter, palette seed, current quality settings, and export dimensions from the domain/config layers, and provide an offscreen smoke harness that can render deterministic PNG artifacts without a display server. Investigate practical GPU coordinate precision on the chosen wgpu/WGSL path; use normal GPU double precision where the target stack supports it, and document any fallback or precision limit in the rendering contract while preserving GPU acceleration wherever it improves rendering speed. For arbitrary export aspect ratios, preserve the viewport center and fill the requested pixel dimensions by recalculating the complex-plane extents from the requested aspect ratio, with no letterboxing and no stretched pixels.
-      status: todo
+      status: done
       workflow: implement
       deps:
         - implement-fractal-state-and-palette-domain

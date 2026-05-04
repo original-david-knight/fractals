@@ -11,3 +11,6 @@ tasks:
     - id: implement-keyboard-action-model
       status: done
       notes: 'Implemented pure keyboard action/state/status model plus interaction contract. Palette regeneration accepts seeded ActionContext for deterministic tests; C is a no-op outside Mandelbrot mode; Esc priority is overlay, edit mode, fullscreen, then no-op. Extra-path edit: src/lib.rs only replaced the app placeholder with the file-backed module per the architecture registry handoff.'
+    - id: implement-gpu-fractal-renderer
+      status: done
+      notes: Addressed peer review by matching planned test targets, adding smoke CLI aliases for --out and --assert-deterministic, creating artifact parent dirs, and adding adapter-gated GPU determinism coverage. Exact task verify commands now pass locally on Vulkan/NVIDIA with shader-f64; f32 GPU fallback remains documented and precision follow-up is not triggered. Narrow out-of-scope edit remains src/lib.rs renderer module wiring.
