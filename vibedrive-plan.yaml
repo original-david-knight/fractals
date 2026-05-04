@@ -256,7 +256,7 @@ tasks:
     - id: implement-keyboard-action-model
       title: Implement keyboard action state machine
       details: Implement a testable keyboard action model and shared app state that maps required keys to deterministic state transitions or command requests without depending on a live window. Fill the interaction contract, including the export request command and status/error data shape consumed later by overlays and export wiring. Cover W/A/S/D panning, J/K zoom, Tab mode toggle, C deriving Julia c from Mandelbrot center and switching to Julia mode, E Julia edit mode, Arrow and Shift+Arrow Julia parameter edits, R palette regeneration, P export request, I details overlay, H and ? help overlay, F fullscreen request, Esc overlay/edit/fullscreen behavior, and Q quit request. Keep pointer, wheel, touch, undo, history, presets, remapping, persistence, network, and wallpaper behavior out of scope.
-      status: todo
+      status: done
       workflow: implement
       deps:
         - implement-fractal-state-and-palette-domain

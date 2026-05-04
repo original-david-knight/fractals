@@ -2,7 +2,7 @@
 #![doc = include_str!("../docs/contracts/architecture.md")]
 
 /// Application runtime, input, state, status, and desktop integration namespace.
-pub mod app {}
+pub mod app;
 
 /// Runtime configuration and command-line defaults namespace.
 pub mod config;
