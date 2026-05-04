@@ -25,6 +25,24 @@ fn quality_state_exposes_overlay_snapshot_values() {
         ExportResolutionPolicy::ActiveMonitorPhysicalPixels
     );
     assert_eq!(snapshot.adaptive_activity, AdaptiveActivity::IdleRefined);
+    assert_eq!(
+        snapshot.frame_timing.target_frame_time(),
+        config.quality.adaptive.target_frame_time
+    );
+    assert_eq!(snapshot.frame_timing.latest_frame_time(), None);
+    assert_eq!(snapshot.frame_timing.smoothed_frame_time(), None);
+    assert_eq!(snapshot.frame_timing.frames_recorded, 0);
+
+    let instrumentation = snapshot.instrumentation();
+    assert_eq!(
+        instrumentation.active_live_iterations,
+        config.quality.live_iterations
+    );
+    assert_eq!(instrumentation.current_render_resolution, render_resolution);
+    assert_eq!(
+        instrumentation.export_resolution_policy,
+        ExportResolutionPolicy::ActiveMonitorPhysicalPixels
+    );
 }
 
 #[test]

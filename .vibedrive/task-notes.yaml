@@ -23,3 +23,6 @@ tasks:
     - id: implement-overlays-and-error-surface
       status: done
       notes: 'Added file-backed overlay UI, deterministic PNG smoke harness, and overlay tests aligned to planned verify_commands. Details consume AppSnapshot quality/fractal/palette data plus optional render instrumentation; export success remains silent while init/export errors render in-app. Extra-path edit: src/lib.rs exposes the planned ui module; live-window compositing is deferred to the windowing owner.'
+    - id: implement-adaptive-quality-performance
+      status: done
+      notes: 'Added pure quality timing instrumentation and adaptive live-iteration adjustment: movement/idle transitions stay renderer-independent, slow frames reduce toward moving-live quality, and idle fast frames recover toward refined live quality. Export quality remains independent. Narrow extra-path edit: src/bin/fractals-render-smoke.rs gained --benchmark-frames because the planned verify command required timing evidence; no runtime, overlay, export, IDEA.md, PRD.md, or plan edits. Benchmark evidence was written to .vibedrive/artifacts/render-smoke/perf.json; the dev offscreen GPU-readback run averaged about 179.7 ms at 640x360/256 on RTX 4090 shader-f64, so target-system review should distinguish this smoke evidence from live-window FPS.'

@@ -472,7 +472,7 @@ tasks:
     - id: implement-adaptive-quality-performance
       title: Implement adaptive live quality and performance instrumentation
       details: Add the adaptive quality loop within the quality policy and renderer interfaces already established by app-config and rendering contracts. Live interaction should target 60 FPS where practical on the target machine, may lower quality during active movement, and should refine after input stops. Export quality remains independently configurable and higher than live quality when practical. Add frame timing and render-resolution instrumentation that feeds the details overlay through existing state contracts without taking ownership of runtime, overlay, or export files.
-      status: todo
+      status: done
       workflow: implement
       deps:
         - implement-overlays-and-error-surface
