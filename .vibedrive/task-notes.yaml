@@ -14,3 +14,6 @@ tasks:
     - id: implement-gpu-fractal-renderer
       status: done
       notes: Addressed peer review by matching planned test targets, adding smoke CLI aliases for --out and --assert-deterministic, creating artifact parent dirs, and adding adapter-gated GPU determinism coverage. Exact task verify commands now pass locally on Vulkan/NVIDIA with shader-f64; f32 GPU fallback remains documented and precision follow-up is not triggered. Narrow out-of-scope edit remains src/lib.rs renderer module wiring.
+    - id: address-render-precision-tech-debt-if-needed
+      status: done
+      notes: Not triggered. implement-gpu-fractal-renderer notes and rendering contract document practical Vulkan SHADER_F64 on the target stack, with only a localized WGSL f32 fallback if SHADER_F64 is unavailable. No double-single arithmetic path, shader precision shim, or broad renderer-domain conversion abstraction is expected yet, so no source churn was made and the PRD preference for normal GPU double precision where practical remains intact. Verified cargo test --all-targets render_precision; it passes with zero matching tests because precision helpers were not introduced.

@@ -341,7 +341,7 @@ tasks:
     - id: address-render-precision-tech-debt-if-needed
       title: Address renderer precision abstraction if needed
       details: Execute this bounded tech-debt task only if `implement-gpu-fractal-renderer` discovers that normal GPU double precision is impractical and the chosen fallback is expected to require a reusable double-single arithmetic path, shader precision shim, or broad renderer-domain conversion abstraction. If the renderer can satisfy the PRD with native practical precision or a small localized fallback, record that no standalone precision debt was triggered and avoid source churn. When triggered, isolate the precision abstraction behind the rendering contract so later renderer, export, and quality tasks do not duplicate precision logic or infer it from broad context.
-      status: todo
+      status: done
       workflow: implement
       deps:
         - implement-gpu-fractal-renderer
