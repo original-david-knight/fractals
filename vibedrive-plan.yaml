@@ -552,7 +552,7 @@ tasks:
     - id: stabilize-adaptive-quality-integration-if-needed
       title: Stabilize adaptive quality integration if checkpoint requires it
       details: Execute this bounded tech-debt task only if the interactive checkpoint records a structural issue where adaptive quality, renderer scheduling, or runtime redraw timing is expected to require a new shared abstraction or risky coupling to fix. Do not run this as a generic cleanup task. When triggered, keep edits inside the quality component and renderer-owned integration interfaces already documented by contracts; route any runtime changes back through the windowing owner rather than taking broad source ownership.
-      status: todo
+      status: done
       workflow: implement
       deps:
         - checkpoint-interactive-explorer
