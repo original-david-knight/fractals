@@ -510,7 +510,7 @@ tasks:
     - id: checkpoint-interactive-explorer
       title: Checkpoint interactive explorer behavior
       details: Run a milestone checkpoint for the interactive explorer before export work. Verify that the app launches, starts in Mandelbrot mode with a random palette, supports keyboard-only exploration, toggles Julia mode and Julia edit mode, regenerates palettes, toggles fullscreen and overlays, renders readable help/details overlays, and preserves target-platform and non-goal constraints. This checkpoint is read-only by default; if it discovers a regression, route the fix to the owning component task or trigger the adaptive-quality tech-debt task when the issue is structural.
-      status: todo
+      status: done
       workflow: checkpoint
       deps:
         - implement-adaptive-quality-performance

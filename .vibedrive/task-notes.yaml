@@ -26,3 +26,6 @@ tasks:
     - id: implement-adaptive-quality-performance
       status: done
       notes: 'Added pure quality timing instrumentation and adaptive live-iteration adjustment: movement/idle transitions stay renderer-independent, slow frames reduce toward moving-live quality, and idle fast frames recover toward refined live quality. Export quality remains independent. Narrow extra-path edit: src/bin/fractals-render-smoke.rs gained --benchmark-frames because the planned verify command required timing evidence; no runtime, overlay, export, IDEA.md, PRD.md, or plan edits. Benchmark evidence was written to .vibedrive/artifacts/render-smoke/perf.json; the dev offscreen GPU-readback run averaged about 179.7 ms at 640x360/256 on RTX 4090 shader-f64, so target-system review should distinguish this smoke evidence from live-window FPS.'
+    - id: checkpoint-interactive-explorer
+      status: done
+      notes: Read-only checkpoint verification passed with deterministic render, UI, and window-smoke artifacts. The phase found a live-window overlay compositing regression and routed it to the desktop-window owner instead of modifying component-owned files; when fixed, add stronger surface-level evidence that overlay pixels reach the live wgpu surface. No adaptive scheduling conflict or prohibited non-goal surface was found.
