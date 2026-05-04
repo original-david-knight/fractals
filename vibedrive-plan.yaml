@@ -180,7 +180,7 @@ tasks:
     - id: define-app-config-and-quality-policy
       title: Define app config and quality policy
       details: Implement the configuration and quality-policy layer before domain, renderer, overlay, or export work consumes it. Use the architecture contract and source requirements to define the app-config contract and `src/config.rs` interface for command-line configurable live and export quality, optional explicit export dimensions, default active-monitor physical-pixel export behavior, deterministic smoke seeds, and runtime-only settings that are not persisted between launches. Keep quality state independent from renderer internals so adaptive behavior can be verified without a live window.
-      status: todo
+      status: done
       workflow: implement
       deps:
         - bootstrap-rust-workspace-and-architecture-contract

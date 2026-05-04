@@ -2,3 +2,6 @@ tasks:
     - id: bootstrap-rust-workspace-and-architecture-contract
       status: done
       notes: Preserved active-monitor physical-pixel default export plus arbitrary CLI width/height overrides. The plan gives only foundation ownership of src/lib.rs, so the contract records a narrow module-registry handoff for later file-backed component modules; the only extra-path write is this required Vibedrive result.
+    - id: define-app-config-and-quality-policy
+      status: done
+      notes: 'Defined runtime-only CLI config and pure quality state before renderer/window work. Default export policy intentionally resolves only from active monitor physical pixels; explicit width/height override is pure and display-free. Narrow extra-path edit: src/lib.rs was changed only to replace config/quality placeholders with file-backed modules per architecture registry.'

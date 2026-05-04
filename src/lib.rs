@@ -5,7 +5,7 @@
 pub mod app {}
 
 /// Runtime configuration and command-line defaults namespace.
-pub mod config {}
+pub mod config;
 
 /// PNG export request, destination, and controller namespace.
 pub mod export {}
@@ -17,7 +17,7 @@ pub mod fractal {}
 pub mod palette {}
 
 /// Live/export quality policy and instrumentation namespace.
-pub mod quality {}
+pub mod quality;
 
 /// wgpu fractal renderer namespace.
 pub mod renderer {}
