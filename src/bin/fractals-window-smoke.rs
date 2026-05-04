@@ -5,6 +5,7 @@ use anyhow::{Context, Result};
 use clap::{Parser, ValueEnum};
 use fractals::app::monitor::pixel_dimensions;
 use fractals::app::runtime::{HeadlessWindowSmokeOptions, simulate_headless_window_smoke};
+use fractals::export::ExportPathPolicy;
 use fractals::palette::PaletteSeed;
 use serde_json::json;
 
@@ -39,6 +40,9 @@ struct Args {
 
     #[arg(long, alias = "out")]
     output: Option<PathBuf>,
+
+    #[arg(long)]
+    export_dest: Option<PathBuf>,
 }
 
 fn main() -> Result<()> {
@@ -69,8 +73,17 @@ fn run_headless(args: &Args) -> Result<serde_json::Value> {
     options.render_resolution = pixel_dimensions(args.width, args.height)
         .with_context(|| format!("invalid smoke dimensions {}x{}", args.width, args.height))?;
     options.palette_seed = PaletteSeed::new(args.palette_seed);
+    if let Some(export_dest) = args.export_dest.as_ref() {
+        options.export_path_policy =
+            Some(ExportPathPolicy::timestamped_directory(export_dest.clone()));
+    }
 
     let report = simulate_headless_window_smoke(options)?;
+    let export_outputs = report
+        .export_outputs
+        .iter()
+        .map(|path| path.display().to_string())
+        .collect::<Vec<_>>();
     let key_results = report
         .key_results
         .iter()
@@ -95,6 +108,9 @@ fn run_headless(args: &Args) -> Result<serde_json::Value> {
         "key_results": key_results,
         "fullscreen_requests": report.fullscreen_requests,
         "export_requests": report.export_requests,
+        "export_outputs": export_outputs,
+        "export_errors": report.export_errors,
+        "final_export_error": report.final_export_error,
         "quit_requested": report.quit_requested,
         "final_fullscreen": report.final_fullscreen,
         "final_julia_edit_mode": report.final_julia_edit_mode,

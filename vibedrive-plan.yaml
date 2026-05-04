@@ -643,7 +643,7 @@ tasks:
     - id: integrate-export-trigger-and-error-channel
       title: Integrate export trigger and error channel
       details: Wire the export controller into the runtime command hook established by the windowing task. This is the explicit cross-component integration checkpoint for P-triggered export and in-app export error display; it reads export, interaction, windowing, and overlay contracts, but its edit authority is limited to desktop-window runtime wiring. Do not edit input bindings, overlay rendering, renderer internals, or export implementation here unless the owning component contract is revised by its owner first.
-      status: todo
+      status: done
       workflow: implement
       deps:
         - implement-png-export-pipeline

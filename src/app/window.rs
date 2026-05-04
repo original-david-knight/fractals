@@ -22,7 +22,9 @@ use super::monitor::{
     FocusedMonitorCandidates, PhysicalPoint, WindowPhysicalFrame, focused_monitor_candidates,
     pixel_dimensions, query_hyprland_monitors, winit_monitor_info,
 };
-use super::runtime::{NoopRuntimeCommandHooks, RuntimeCommandHooks, dispatch_runtime_commands};
+use super::runtime::{
+    ExportControllerRuntimeHooks, RuntimeCommandHooks, dispatch_runtime_commands_with_status,
+};
 use super::state::{AppState, DEFAULT_INITIAL_RENDER_HEIGHT, DEFAULT_INITIAL_RENDER_WIDTH};
 
 const WINDOW_TITLE: &str = "Fractals";
@@ -539,7 +541,8 @@ fn color_to_rgba(color: PaletteColor) -> [f32; 4] {
 }
 
 pub fn run_desktop_app(config: RuntimeConfig) -> Result<(), WindowRuntimeError> {
-    run_desktop_app_with_hooks(config, NoopRuntimeCommandHooks)
+    let hooks = ExportControllerRuntimeHooks::for_runtime_config(&config);
+    run_desktop_app_with_hooks(config, hooks)
 }
 
 pub fn run_desktop_app_with_hooks<H>(
@@ -627,7 +630,7 @@ where
 
         if let Some(window) = self.window.as_ref() {
             let monitor_candidates = window.monitor_candidates();
-            let effects = dispatch_runtime_commands(
+            let effects = dispatch_runtime_commands_with_status(
                 &outcome.commands,
                 state,
                 &monitor_candidates,

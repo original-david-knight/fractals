@@ -1,18 +1,23 @@
 //! Runtime command dispatch and headless window smoke simulation.
 
 use std::fmt;
+use std::path::PathBuf;
 
 use thiserror::Error;
 
 use crate::config::{PixelDimensions, RuntimeConfig};
+use crate::export::ExportPathPolicy;
 use crate::palette::PaletteSeed;
+use crate::renderer::RendererBackend;
 
+use super::export_controller::{ExportController, ExportControllerOptions, ExportOutcome};
 use super::input::{KeyboardInput, KeyboardKey, KeyboardModifiers};
 use super::monitor::{
     FocusedMonitorCandidates, MonitorInfo, MonitorInfoSource, MonitorPosition, PhysicalPoint,
     WindowPhysicalFrame, focused_monitor_candidates, pixel_dimensions,
 };
 use super::state::{ActionContext, AppCommand, AppState, ExportRequest};
+use super::status::AppStatus;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct ExportRuntimeContext {
@@ -30,15 +35,22 @@ impl ExportRuntimeContext {
 }
 
 pub trait RuntimeCommandHooks {
-    fn export_requested(&mut self, request: &ExportRequest, context: &ExportRuntimeContext);
+    fn export_requested(&mut self, _request: &ExportRequest, _context: &ExportRuntimeContext) {}
+
+    fn export_requested_with_status(
+        &mut self,
+        request: &ExportRequest,
+        context: &ExportRuntimeContext,
+        _status: &mut AppStatus,
+    ) {
+        self.export_requested(request, context);
+    }
 }
 
 #[derive(Debug, Default, Clone, Copy)]
 pub struct NoopRuntimeCommandHooks;
 
-impl RuntimeCommandHooks for NoopRuntimeCommandHooks {
-    fn export_requested(&mut self, _request: &ExportRequest, _context: &ExportRuntimeContext) {}
-}
+impl RuntimeCommandHooks for NoopRuntimeCommandHooks {}
 
 #[derive(Debug, Default, Clone, PartialEq)]
 pub struct RecordingRuntimeCommandHooks {
@@ -58,6 +70,71 @@ impl RuntimeCommandHooks for RecordingRuntimeCommandHooks {
 pub struct RecordedExportRequest {
     pub request: ExportRequest,
     pub context: ExportRuntimeContext,
+}
+
+#[derive(Debug, Clone)]
+pub struct ExportControllerRuntimeHooks {
+    controller: ExportController,
+    successful_exports: Vec<ExportOutcome>,
+    export_errors: Vec<String>,
+}
+
+impl ExportControllerRuntimeHooks {
+    pub fn new(controller: ExportController) -> Self {
+        Self {
+            controller,
+            successful_exports: Vec::new(),
+            export_errors: Vec::new(),
+        }
+    }
+
+    pub fn with_options(options: ExportControllerOptions) -> Self {
+        Self::new(ExportController::new(options))
+    }
+
+    pub fn for_runtime_config(config: &RuntimeConfig) -> Self {
+        Self::with_options(ExportControllerOptions::new(config.quality.clone()))
+    }
+
+    pub fn successful_exports(&self) -> &[ExportOutcome] {
+        &self.successful_exports
+    }
+
+    pub fn export_errors(&self) -> &[String] {
+        &self.export_errors
+    }
+
+    fn record_export_result(&mut self, result: Result<ExportOutcome, crate::export::ExportError>) {
+        match result {
+            Ok(outcome) => self.successful_exports.push(outcome),
+            Err(error) => self.export_errors.push(error.status_message()),
+        }
+    }
+}
+
+impl Default for ExportControllerRuntimeHooks {
+    fn default() -> Self {
+        Self::new(ExportController::default())
+    }
+}
+
+impl RuntimeCommandHooks for ExportControllerRuntimeHooks {
+    fn export_requested(&mut self, request: &ExportRequest, context: &ExportRuntimeContext) {
+        let result = self.controller.export_for_runtime_context(request, context);
+        self.record_export_result(result);
+    }
+
+    fn export_requested_with_status(
+        &mut self,
+        request: &ExportRequest,
+        context: &ExportRuntimeContext,
+        status: &mut AppStatus,
+    ) {
+        let result = self
+            .controller
+            .export_for_runtime_context_and_record_status(request, context, status);
+        self.record_export_result(result);
+    }
 }
 
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
@@ -94,11 +171,7 @@ pub fn dispatch_runtime_commands(
     for command in commands {
         match command {
             AppCommand::RequestExport(request) => {
-                let context = ExportRuntimeContext {
-                    render_resolution: state.quality().current_render_resolution(),
-                    active_monitor: monitor_candidates.active_monitor().cloned(),
-                    monitor_candidates: monitor_candidates.clone(),
-                };
+                let context = export_runtime_context(state, monitor_candidates);
                 hooks.export_requested(request, &context);
                 effects.export_requested = true;
             }
@@ -114,6 +187,44 @@ pub fn dispatch_runtime_commands(
     effects
 }
 
+pub fn dispatch_runtime_commands_with_status(
+    commands: &[AppCommand],
+    state: &mut AppState,
+    monitor_candidates: &FocusedMonitorCandidates,
+    hooks: &mut impl RuntimeCommandHooks,
+) -> RuntimeCommandEffects {
+    let mut effects = RuntimeCommandEffects::default();
+
+    for command in commands {
+        match command {
+            AppCommand::RequestExport(request) => {
+                let context = export_runtime_context(state, monitor_candidates);
+                hooks.export_requested_with_status(request, &context, state.status_mut());
+                effects.export_requested = true;
+            }
+            AppCommand::SetFullscreen(request) => {
+                effects.fullscreen_request = Some(request.active);
+            }
+            AppCommand::RequestQuit(_) => {
+                effects.quit_requested = true;
+            }
+        }
+    }
+
+    effects
+}
+
+fn export_runtime_context(
+    state: &AppState,
+    monitor_candidates: &FocusedMonitorCandidates,
+) -> ExportRuntimeContext {
+    ExportRuntimeContext {
+        render_resolution: state.quality().current_render_resolution(),
+        active_monitor: monitor_candidates.active_monitor().cloned(),
+        monitor_candidates: monitor_candidates.clone(),
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct HeadlessWindowSmokeOptions {
     pub config: RuntimeConfig,
@@ -121,6 +232,8 @@ pub struct HeadlessWindowSmokeOptions {
     pub palette_seed: PaletteSeed,
     pub sequence: String,
     pub monitor_candidates: FocusedMonitorCandidates,
+    pub export_path_policy: Option<ExportPathPolicy>,
+    pub export_renderer_backend: RendererBackend,
 }
 
 impl HeadlessWindowSmokeOptions {
@@ -153,6 +266,8 @@ impl HeadlessWindowSmokeOptions {
             palette_seed: PaletteSeed::new(0x5eed),
             sequence: sequence.into(),
             monitor_candidates,
+            export_path_policy: None,
+            export_renderer_backend: RendererBackend::CpuOnly,
         }
     }
 }
@@ -170,6 +285,9 @@ pub struct HeadlessWindowSmokeReport {
     pub final_julia_edit_mode: bool,
     pub final_details_overlay: bool,
     pub final_help_overlay: bool,
+    pub export_outputs: Vec<PathBuf>,
+    pub export_errors: Vec<String>,
+    pub final_export_error: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -184,13 +302,18 @@ pub fn simulate_headless_window_smoke(
     options: HeadlessWindowSmokeOptions,
 ) -> Result<HeadlessWindowSmokeReport, RuntimeError> {
     let tokenized_inputs = parse_key_sequence(&options.sequence)?;
+    let quality = options.config.quality.clone();
     let mut state = AppState::with_palette_seed(
         options.config,
         options.render_resolution,
         options.palette_seed,
     );
     let initial_mode = state.explorer().fractal().mode().to_string();
-    let mut hooks = RecordingRuntimeCommandHooks::default();
+    let mut hooks = HeadlessWindowSmokeCommandHooks::new(
+        quality,
+        options.export_path_policy.clone(),
+        options.export_renderer_backend,
+    );
     let mut key_results = Vec::with_capacity(tokenized_inputs.len());
     let mut fullscreen_requests = Vec::new();
     let mut quit_requested = false;
@@ -221,9 +344,9 @@ pub fn simulate_headless_window_smoke(
         } else {
             state.apply_action(action)
         };
-        let effects = dispatch_runtime_commands(
+        let effects = dispatch_runtime_commands_with_status(
             &outcome.commands,
-            &state,
+            &mut state,
             &options.monitor_candidates,
             &mut hooks,
         );
@@ -248,6 +371,11 @@ pub fn simulate_headless_window_smoke(
     }
 
     let snapshot = state.snapshot();
+    let final_export_error = snapshot
+        .status
+        .export_error
+        .as_ref()
+        .map(|error| error.message.clone());
 
     Ok(HeadlessWindowSmokeReport {
         initial_mode,
@@ -261,7 +389,78 @@ pub fn simulate_headless_window_smoke(
         final_julia_edit_mode: snapshot.interaction.julia_edit_mode,
         final_details_overlay: snapshot.interaction.overlays.details_visible(),
         final_help_overlay: snapshot.interaction.overlays.help_visible(),
+        export_outputs: hooks.export_outputs(),
+        export_errors: hooks.export_errors().to_vec(),
+        final_export_error,
     })
+}
+
+#[derive(Debug, Clone)]
+struct HeadlessWindowSmokeCommandHooks {
+    exports: Vec<RecordedExportRequest>,
+    exporter: Option<ExportControllerRuntimeHooks>,
+}
+
+impl HeadlessWindowSmokeCommandHooks {
+    fn new(
+        quality: crate::config::QualityConfig,
+        export_path_policy: Option<ExportPathPolicy>,
+        renderer_backend: RendererBackend,
+    ) -> Self {
+        let exporter = export_path_policy.map(|path_policy| {
+            ExportControllerRuntimeHooks::with_options(
+                ExportControllerOptions::new(quality)
+                    .with_path_policy(path_policy)
+                    .with_renderer_backend(renderer_backend),
+            )
+        });
+
+        Self {
+            exports: Vec::new(),
+            exporter,
+        }
+    }
+
+    fn export_outputs(&self) -> Vec<PathBuf> {
+        self.exporter
+            .as_ref()
+            .map(|exporter| {
+                exporter
+                    .successful_exports()
+                    .iter()
+                    .map(|outcome| outcome.path.clone())
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
+    fn export_errors(&self) -> &[String] {
+        self.exporter
+            .as_ref()
+            .map(ExportControllerRuntimeHooks::export_errors)
+            .unwrap_or(&[])
+    }
+}
+
+impl RuntimeCommandHooks for HeadlessWindowSmokeCommandHooks {
+    fn export_requested(&mut self, request: &ExportRequest, context: &ExportRuntimeContext) {
+        self.exports.push(RecordedExportRequest {
+            request: request.clone(),
+            context: context.clone(),
+        });
+    }
+
+    fn export_requested_with_status(
+        &mut self,
+        request: &ExportRequest,
+        context: &ExportRuntimeContext,
+        status: &mut AppStatus,
+    ) {
+        self.export_requested(request, context);
+        if let Some(exporter) = self.exporter.as_mut() {
+            exporter.export_requested_with_status(request, context, status);
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

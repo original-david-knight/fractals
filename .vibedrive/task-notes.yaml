@@ -35,3 +35,6 @@ tasks:
     - id: implement-png-export-pipeline
       status: done
       notes: 'Implemented export path/resolution helpers, app-facing controller, PNG smoke binary, Hyprland scaling fixture, purity/status/no-wallpaper tests, and export contract. Default path is ~/Pictures with timestamped names; tests/smoke use temp or exact outputs. Runtime P-hook wiring is left to integrate-export-trigger-and-error-channel. Extra-path edits: src/lib.rs and src/app/mod.rs only expose file-backed export modules.'
+    - id: integrate-export-trigger-and-error-channel
+      status: done
+      notes: Runtime now has a status-aware export-controller hook; P dispatch exports through active monitor physical pixels and records failures in AppStatus for overlays. Added window_export_runtime tests and --export-dest smoke support. Edited src/app/window.rs and src/bin/fractals-window-smoke.rs outside owns_paths because the default app entry point and configured verification command had to opt into the runtime wiring.
