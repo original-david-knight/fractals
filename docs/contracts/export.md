@@ -28,7 +28,7 @@ This contract is provided by the `export-pipeline` component.
 
 ## Rendering And Purity
 
-- Export builds a renderer export request from the captured fractal snapshot, resolved dimensions, palette seed, export iterations, and export sampling configuration.
+- Export builds a renderer export request from the captured fractal snapshot, resolved dimensions, palette seed, export iterations, captured live palette iteration scale, and export sampling configuration.
 - Default export quality uses the export quality settings, which are separate from live preview settings and default to more iterations than live preview.
 - The exported PNG contains only fractal pixels from the offscreen renderer. Help overlays, details overlays, status messages, export errors, and initialization text are not inputs to export rendering.
 - Pixel-purity tests compare a fixed-seed exported PNG against direct fractal render output and overlay-composited UI captures.

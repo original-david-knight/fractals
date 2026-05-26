@@ -166,13 +166,23 @@ impl Viewport {
     }
 
     pub fn pan(&mut self, direction: PanDirection) {
-        let step = self.pan_step();
+        self.pan_by(direction, self.pan_step())
+            .expect("pan_step is positive and finite");
+    }
+
+    pub fn pan_by(
+        &mut self,
+        direction: PanDirection,
+        distance: f64,
+    ) -> Result<(), FractalDomainError> {
+        validate_positive_finite("pan_distance", distance)?;
         self.center = match direction {
-            PanDirection::Up => ComplexPoint::new(self.center.re, self.center.im + step),
-            PanDirection::Down => ComplexPoint::new(self.center.re, self.center.im - step),
-            PanDirection::Left => ComplexPoint::new(self.center.re - step, self.center.im),
-            PanDirection::Right => ComplexPoint::new(self.center.re + step, self.center.im),
+            PanDirection::Up => ComplexPoint::new(self.center.re, self.center.im + distance),
+            PanDirection::Down => ComplexPoint::new(self.center.re, self.center.im - distance),
+            PanDirection::Left => ComplexPoint::new(self.center.re - distance, self.center.im),
+            PanDirection::Right => ComplexPoint::new(self.center.re + distance, self.center.im),
         };
+        Ok(())
     }
 
     pub fn zoom_by(&mut self, factor: f64) -> Result<(), FractalDomainError> {
@@ -400,6 +410,15 @@ impl FractalState {
         self.viewport.pan(direction);
     }
 
+    pub fn pan_by_steps(
+        &mut self,
+        direction: PanDirection,
+        steps: f64,
+    ) -> Result<(), FractalDomainError> {
+        validate_positive_finite("pan_steps", steps)?;
+        self.viewport.pan_by(direction, self.pan_step() * steps)
+    }
+
     pub fn zoom_by(&mut self, factor: f64) -> Result<(), FractalDomainError> {
         self.viewport.zoom_by(factor)
     }
@@ -411,13 +430,48 @@ impl FractalState {
         }
     }
 
+    pub fn zoom_by_steps(
+        &mut self,
+        direction: ZoomDirection,
+        steps: f64,
+    ) -> Result<(), FractalDomainError> {
+        validate_positive_finite("zoom_steps", steps)?;
+        let factor = ZOOM_STEP_FACTOR.powf(steps);
+        match direction {
+            ZoomDirection::In => self.viewport.zoom_by(factor),
+            ZoomDirection::Out => self.viewport.zoom_by(1.0 / factor),
+        }
+    }
+
     pub fn adjust_julia_parameter(
         &mut self,
         component: JuliaComponent,
         direction: SignedStep,
         size: JuliaEditStepSize,
     ) {
-        let delta = direction.sign() * self.julia_edit_step(size);
+        self.adjust_julia_parameter_by(component, direction, self.julia_edit_step(size))
+            .expect("Julia edit steps are positive and finite");
+    }
+
+    pub fn adjust_julia_parameter_by_steps(
+        &mut self,
+        component: JuliaComponent,
+        direction: SignedStep,
+        size: JuliaEditStepSize,
+        steps: f64,
+    ) -> Result<(), FractalDomainError> {
+        validate_positive_finite("julia_edit_steps", steps)?;
+        self.adjust_julia_parameter_by(component, direction, self.julia_edit_step(size) * steps)
+    }
+
+    pub fn adjust_julia_parameter_by(
+        &mut self,
+        component: JuliaComponent,
+        direction: SignedStep,
+        amount: f64,
+    ) -> Result<(), FractalDomainError> {
+        validate_positive_finite("julia_edit_amount", amount)?;
+        let delta = direction.sign() * amount;
         match component {
             JuliaComponent::Real => {
                 self.julia_parameter.re += delta;
@@ -426,6 +480,7 @@ impl FractalState {
                 self.julia_parameter.im += delta;
             }
         }
+        Ok(())
     }
 
     pub fn derive_julia_from_center(&mut self) {

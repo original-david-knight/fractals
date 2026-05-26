@@ -1,5 +1,7 @@
 //! Shared app state and deterministic keyboard action transitions.
 
+use std::time::Duration;
+
 use crate::config::{PixelDimensions, RuntimeConfig};
 use crate::fractal::{FractalExplorerSnapshot, FractalExplorerState, FractalMode};
 use crate::palette::PaletteSeed;
@@ -10,6 +12,7 @@ use super::status::{AppStatus, StatusSnapshot};
 
 pub const DEFAULT_INITIAL_RENDER_WIDTH: u32 = 1280;
 pub const DEFAULT_INITIAL_RENDER_HEIGHT: u32 = 720;
+pub const CONTINUOUS_NAVIGATION_STEPS_PER_SECOND: f64 = 6.0;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct AppState {
@@ -105,6 +108,55 @@ impl AppState {
 
     pub fn apply_action(&mut self, action: KeyboardAction) -> ActionOutcome {
         self.apply_action_with_context(action, ActionContext::default())
+    }
+
+    pub fn apply_continuous_action(
+        &mut self,
+        action: KeyboardAction,
+        elapsed: Duration,
+    ) -> Option<ActionOutcome> {
+        let mut outcome = ActionOutcome::new(action);
+        let steps = elapsed.as_secs_f64() * CONTINUOUS_NAVIGATION_STEPS_PER_SECOND;
+
+        if !steps.is_finite() || steps <= 0.0 {
+            return Some(outcome);
+        }
+
+        match action {
+            KeyboardAction::Pan(direction) => {
+                self.explorer
+                    .fractal_mut()
+                    .pan_by_steps(direction, steps)
+                    .expect("continuous pan steps are positive and finite");
+                self.quality.record_movement();
+                outcome.state_changed = true;
+            }
+            KeyboardAction::Zoom(direction) => {
+                self.explorer
+                    .fractal_mut()
+                    .zoom_by_steps(direction, steps)
+                    .expect("continuous zoom steps are positive and finite");
+                self.quality.record_movement();
+                outcome.state_changed = true;
+            }
+            KeyboardAction::AdjustJuliaParameter {
+                component,
+                direction,
+                step_size,
+            } => {
+                if self.interaction.julia_edit_mode {
+                    self.explorer
+                        .fractal_mut()
+                        .adjust_julia_parameter_by_steps(component, direction, step_size, steps)
+                        .expect("continuous Julia edit steps are positive and finite");
+                    self.quality.record_movement();
+                    outcome.state_changed = true;
+                }
+            }
+            _ => return None,
+        }
+
+        Some(outcome)
     }
 
     pub fn apply_action_with_context(

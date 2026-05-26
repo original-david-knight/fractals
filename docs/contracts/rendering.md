@@ -26,6 +26,7 @@ This contract is provided by the `fractal-renderer` component.
 
 - Live requests use `QualitySnapshot::current_live_iterations` and no supersampling.
 - Export requests use `QualityConfig::export_iterations` and `QualityConfig::export_sampling`.
+  App-triggered export keeps the captured live iteration count as the palette color scale so higher export escape iterations do not shift the visible color scheme.
 - `AntialiasingMode::Box` uses at least a 2x box downsample. `export_supersampling > 1` renders at the requested multiple and downsamples to the requested output dimensions.
 
 ## GPU And Precision

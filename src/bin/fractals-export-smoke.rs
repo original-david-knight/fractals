@@ -140,8 +140,12 @@ fn assert_fractal_only(
     backend: RendererBackend,
     request: &fractals::app::ExportRequest,
 ) -> Result<Vec<&'static str>> {
-    let direct_request =
-        fractals::renderer::RenderRequest::export(&request.explorer, dimensions, &config.quality)?;
+    let direct_request = fractals::renderer::RenderRequest::export_with_palette_iterations(
+        &request.explorer,
+        dimensions,
+        &config.quality,
+        request.quality.active_live_iterations(),
+    )?;
     let direct = OffscreenRenderer::new(backend).render(&direct_request)?;
     if direct.pixels != exported_pixels {
         bail!("exported PNG pixels differ from direct fractal render");

@@ -78,6 +78,7 @@ impl Default for RenderSampling {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RenderQuality {
     pub iterations: u32,
+    pub palette_iterations: u32,
     pub sampling: RenderSampling,
 }
 
@@ -93,18 +94,41 @@ impl RenderQuality {
         )
     }
 
+    pub fn export_with_palette_iterations(
+        config: &QualityConfig,
+        palette_iterations: u32,
+    ) -> Result<Self, RenderError> {
+        Self::new_with_palette_iterations(
+            config.export_iterations,
+            palette_iterations,
+            RenderSampling::from_export_config(config.export_sampling),
+        )
+    }
+
     pub fn smoke(iterations: u32) -> Result<Self, RenderError> {
         Self::new(iterations, RenderSampling::none())
     }
 
     pub fn new(iterations: u32, sampling: RenderSampling) -> Result<Self, RenderError> {
+        Self::new_with_palette_iterations(iterations, iterations, sampling)
+    }
+
+    pub fn new_with_palette_iterations(
+        iterations: u32,
+        palette_iterations: u32,
+        sampling: RenderSampling,
+    ) -> Result<Self, RenderError> {
         if iterations == 0 {
+            return Err(RenderError::NonPositiveIterations);
+        }
+        if palette_iterations == 0 {
             return Err(RenderError::NonPositiveIterations);
         }
         sampling.effective_scale()?;
 
         Ok(Self {
             iterations,
+            palette_iterations,
             sampling,
         })
     }
@@ -131,6 +155,9 @@ impl RenderRequest {
     ) -> Result<Self, RenderError> {
         quality.sampling.effective_scale()?;
         if quality.iterations == 0 {
+            return Err(RenderError::NonPositiveIterations);
+        }
+        if quality.palette_iterations == 0 {
             return Err(RenderError::NonPositiveIterations);
         }
 
@@ -169,6 +196,21 @@ impl RenderRequest {
             snapshot.palette.clone(),
             target_dimensions,
             RenderQuality::export(config)?,
+        )
+    }
+
+    pub fn export_with_palette_iterations(
+        snapshot: &FractalExplorerSnapshot,
+        target_dimensions: PixelDimensions,
+        config: &QualityConfig,
+        palette_iterations: u32,
+    ) -> Result<Self, RenderError> {
+        Self::new(
+            RenderPurpose::Export,
+            snapshot.fractal,
+            snapshot.palette.clone(),
+            target_dimensions,
+            RenderQuality::export_with_palette_iterations(config, palette_iterations)?,
         )
     }
 
@@ -756,6 +798,7 @@ struct GpuParamsF32 {
     width: u32,
     height: u32,
     iterations: u32,
+    palette_iterations: u32,
     mode: u32,
 }
 
@@ -774,6 +817,7 @@ impl GpuParamsF32 {
             width: dimensions.width,
             height: dimensions.height,
             iterations: request.quality.iterations,
+            palette_iterations: request.quality.palette_iterations,
             mode: shader_mode(request.render_mode),
         }
     }
@@ -791,7 +835,9 @@ struct GpuParamsF64 {
     width: u32,
     height: u32,
     iterations: u32,
+    palette_iterations: u32,
     mode: u32,
+    _pad0: u32,
 }
 
 impl GpuParamsF64 {
@@ -809,7 +855,9 @@ impl GpuParamsF64 {
             width: dimensions.width,
             height: dimensions.height,
             iterations: request.quality.iterations,
+            palette_iterations: request.quality.palette_iterations,
             mode: shader_mode(request.render_mode),
+            _pad0: 0,
         }
     }
 }
@@ -877,6 +925,7 @@ fn render_software_sample_pixels(
                 point,
                 &request.palette,
                 request.quality.iterations,
+                request.quality.palette_iterations,
             );
             pixels.extend_from_slice(&[color.r, color.g, color.b, 255]);
         }
@@ -890,6 +939,7 @@ fn render_point(
     point: ComplexPoint,
     palette: &PaletteSnapshot,
     iterations: u32,
+    palette_iterations: u32,
 ) -> PaletteColor {
     let (mut z, c) = match mode {
         FractalRenderMode::Mandelbrot => (ComplexPoint::ZERO, point),
@@ -908,7 +958,7 @@ fn render_point(
     if escaped_at == iterations {
         palette.interior
     } else {
-        let normalized_escape = (f64::from(escaped_at) / f64::from(iterations)) * 4.0;
+        let normalized_escape = (f64::from(escaped_at) / f64::from(palette_iterations)) * 4.0;
         sample_palette_snapshot(palette, normalized_escape)
     }
 }

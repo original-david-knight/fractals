@@ -1,7 +1,7 @@
 //! Native winit window, wgpu surface, and keyboard event-loop integration.
 
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use bytemuck::{Pod, Zeroable};
 use thiserror::Error;
@@ -14,10 +14,12 @@ use winit::keyboard::{Key, KeyCode, ModifiersState, NamedKey, PhysicalKey};
 use winit::window::{Fullscreen, Window, WindowId};
 
 use crate::config::{PixelDimensions, RuntimeConfig};
+use crate::fractal::{JuliaComponent, JuliaEditStepSize, PanDirection, SignedStep, ZoomDirection};
 use crate::palette::{PALETTE_STOP_COUNT, PaletteColor, PaletteSnapshot};
 use crate::renderer::{RenderError, RenderRequest};
+use crate::ui::{OverlayLayer, OverlayRenderRequest, render_overlay_layer};
 
-use super::input::{KeyboardInput, KeyboardKey, KeyboardModifiers};
+use super::input::{KeyboardAction, KeyboardInput, KeyboardKey, KeyboardModifiers};
 use super::monitor::{
     FocusedMonitorCandidates, PhysicalPoint, WindowPhysicalFrame, focused_monitor_candidates,
     pixel_dimensions, query_hyprland_monitors, winit_monitor_info,
@@ -29,6 +31,9 @@ use super::state::{AppState, DEFAULT_INITIAL_RENDER_HEIGHT, DEFAULT_INITIAL_REND
 
 const WINDOW_TITLE: &str = "Fractals";
 const LIVE_PALETTE_COLOR_COUNT: usize = PALETTE_STOP_COUNT + 1;
+const OVERLAY_TEXTURE_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8UnormSrgb;
+const CONTINUOUS_NAVIGATION_INITIAL_FRAME: Duration = Duration::from_millis(16);
+const CONTINUOUS_NAVIGATION_MAX_FRAME: Duration = Duration::from_millis(50);
 const LIVE_SHADER: &str = r#"
 struct Params {
     min_re: f32,
@@ -40,9 +45,9 @@ struct Params {
     width: f32,
     height: f32,
     iterations: u32,
+    palette_iterations: u32,
     mode: u32,
     _pad0: u32,
-    _pad1: u32,
 };
 
 struct Palette {
@@ -64,12 +69,28 @@ fn vs_main(@builtin(vertex_index) vertex_index: u32) -> @builtin(position) vec4<
 
 fn palette_escape(iteration: u32) -> vec4<f32> {
     let stop_count = 8u;
-    let normalized = f32(iteration) / max(f32(params.iterations), 1.0);
+    let normalized = f32(iteration) / max(f32(params.palette_iterations), 1.0);
     let scaled = fract(normalized * 4.0) * f32(stop_count);
     let left = u32(floor(scaled)) % stop_count;
     let right = (left + 1u) % stop_count;
     let amount = fract(scaled);
     return mix(palette.colors[left + 1u], palette.colors[right + 1u], amount);
+}
+
+fn srgb_channel_to_linear(channel: f32) -> f32 {
+    if channel <= 0.04045 {
+        return channel / 12.92;
+    }
+    return pow((channel + 0.055) / 1.055, 2.4);
+}
+
+fn srgb_to_linear(color: vec4<f32>) -> vec4<f32> {
+    return vec4<f32>(
+        srgb_channel_to_linear(color.r),
+        srgb_channel_to_linear(color.g),
+        srgb_channel_to_linear(color.b),
+        color.a,
+    );
 }
 
 @fragment
@@ -101,10 +122,38 @@ fn fs_main(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
     }
 
     if iteration >= params.iterations {
-        return palette.colors[0];
+        return srgb_to_linear(palette.colors[0]);
     }
 
-    return palette_escape(iteration);
+    return srgb_to_linear(palette_escape(iteration));
+}
+"#;
+const OVERLAY_SHADER: &str = r#"
+@group(0) @binding(0) var overlay_texture: texture_2d<f32>;
+@group(0) @binding(1) var overlay_sampler: sampler;
+
+struct VertexOutput {
+    @builtin(position) position: vec4<f32>,
+    @location(0) uv: vec2<f32>,
+};
+
+@vertex
+fn vs_main(@builtin(vertex_index) vertex_index: u32) -> VertexOutput {
+    var positions = array<vec2<f32>, 3>(
+        vec2<f32>(-1.0, -3.0),
+        vec2<f32>(3.0, 1.0),
+        vec2<f32>(-1.0, 1.0),
+    );
+    let position = positions[vertex_index];
+    var output: VertexOutput;
+    output.position = vec4<f32>(position, 0.0, 1.0);
+    output.uv = vec2<f32>((position.x + 1.0) * 0.5, (1.0 - position.y) * 0.5);
+    return output;
+}
+
+@fragment
+fn fs_main(input: VertexOutput) -> @location(0) vec4<f32> {
+    return textureSample(overlay_texture, overlay_sampler, input.uv);
 }
 "#;
 
@@ -152,7 +201,8 @@ impl DesktopWindow {
     }
 
     pub fn render(&mut self, state: &AppState) -> Result<(), WindowRenderError> {
-        self.renderer.render(state)
+        let monitor_candidates = self.monitor_candidates();
+        self.renderer.render(state, &monitor_candidates)
     }
 
     pub fn request_redraw(&self) {
@@ -182,6 +232,10 @@ struct LiveSurfaceRenderer {
     queue: wgpu::Queue,
     config: wgpu::SurfaceConfiguration,
     pipeline: wgpu::RenderPipeline,
+    overlay_pipeline: wgpu::RenderPipeline,
+    overlay_bind_group_layout: wgpu::BindGroupLayout,
+    overlay_sampler: wgpu::Sampler,
+    overlay_texture: Option<LiveOverlayTexture>,
     bind_group: wgpu::BindGroup,
     params_buffer: wgpu::Buffer,
     palette_buffer: wgpu::Buffer,
@@ -331,6 +385,10 @@ impl LiveSurfaceRenderer {
             multiview_mask: None,
             cache: None,
         });
+        let overlay_bind_group_layout = create_overlay_bind_group_layout(&device);
+        let overlay_sampler = create_overlay_sampler(&device);
+        let overlay_pipeline =
+            create_overlay_pipeline(&device, surface_format, &overlay_bind_group_layout);
 
         Ok(Self {
             _instance: instance,
@@ -340,6 +398,10 @@ impl LiveSurfaceRenderer {
             queue,
             config,
             pipeline,
+            overlay_pipeline,
+            overlay_bind_group_layout,
+            overlay_sampler,
+            overlay_texture: None,
             bind_group,
             params_buffer,
             palette_buffer,
@@ -373,17 +435,26 @@ impl LiveSurfaceRenderer {
         Ok(Some(dimensions))
     }
 
-    fn render(&mut self, state: &AppState) -> Result<(), WindowRenderError> {
+    fn render(
+        &mut self,
+        state: &AppState,
+        monitor_candidates: &FocusedMonitorCandidates,
+    ) -> Result<(), WindowRenderError> {
         let snapshot = state.snapshot();
         let request = RenderRequest::live(&snapshot.explorer, snapshot.quality)
             .map_err(WindowRenderError::RenderRequest)?;
         let params = LiveParams::from_render_request(&request);
         let palette = LivePalette::from_snapshot(&request.palette);
+        let overlay_layer =
+            live_overlay_layer(snapshot, request.target_dimensions, monitor_candidates);
 
         self.queue
             .write_buffer(&self.params_buffer, 0, bytemuck::bytes_of(&params));
         self.queue
             .write_buffer(&self.palette_buffer, 0, bytemuck::bytes_of(&palette));
+        if let Some(layer) = overlay_layer.as_ref() {
+            self.write_overlay_layer(layer);
+        }
 
         let frame = match self.surface.get_current_texture() {
             wgpu::CurrentSurfaceTexture::Success(frame)
@@ -431,12 +502,209 @@ impl LiveSurfaceRenderer {
             render_pass.set_pipeline(&self.pipeline);
             render_pass.set_bind_group(0, &self.bind_group, &[]);
             render_pass.draw(0..3, 0..1);
+
+            if overlay_layer.is_some()
+                && let Some(texture) = self.overlay_texture.as_ref()
+            {
+                render_pass.set_pipeline(&self.overlay_pipeline);
+                render_pass.set_bind_group(0, &texture.bind_group, &[]);
+                render_pass.draw(0..3, 0..1);
+            }
         }
 
         self.queue.submit([encoder.finish()]);
         frame.present();
 
         Ok(())
+    }
+
+    fn write_overlay_layer(&mut self, layer: &OverlayLayer) {
+        self.ensure_overlay_texture(layer.dimensions);
+        let texture = self
+            .overlay_texture
+            .as_ref()
+            .expect("ensure_overlay_texture creates an overlay texture");
+        self.queue.write_texture(
+            wgpu::TexelCopyTextureInfo {
+                texture: &texture.texture,
+                mip_level: 0,
+                origin: wgpu::Origin3d::ZERO,
+                aspect: wgpu::TextureAspect::All,
+            },
+            &layer.pixels,
+            wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(layer.dimensions.width * 4),
+                rows_per_image: Some(layer.dimensions.height),
+            },
+            wgpu::Extent3d {
+                width: layer.dimensions.width,
+                height: layer.dimensions.height,
+                depth_or_array_layers: 1,
+            },
+        );
+    }
+
+    fn ensure_overlay_texture(&mut self, dimensions: PixelDimensions) {
+        let needs_texture = self
+            .overlay_texture
+            .as_ref()
+            .is_none_or(|texture| texture.dimensions != dimensions);
+        if needs_texture {
+            self.overlay_texture = Some(create_overlay_texture(
+                &self.device,
+                &self.overlay_bind_group_layout,
+                &self.overlay_sampler,
+                dimensions,
+            ));
+        }
+    }
+}
+
+#[derive(Debug)]
+struct LiveOverlayTexture {
+    texture: wgpu::Texture,
+    bind_group: wgpu::BindGroup,
+    dimensions: PixelDimensions,
+}
+
+fn live_overlay_layer(
+    snapshot: crate::app::AppSnapshot,
+    target_dimensions: PixelDimensions,
+    monitor_candidates: &FocusedMonitorCandidates,
+) -> Option<OverlayLayer> {
+    let mut request = OverlayRenderRequest::new(snapshot, target_dimensions);
+    if let Some(dimensions) = monitor_candidates.active_monitor_physical_pixels() {
+        request = request.with_resolved_export_resolution(dimensions);
+    }
+    let layer = render_overlay_layer(&request);
+
+    if layer.document.panels.is_empty() {
+        None
+    } else {
+        Some(layer)
+    }
+}
+
+fn create_overlay_bind_group_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
+    device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+        label: Some("fractals overlay bind group layout"),
+        entries: &[
+            wgpu::BindGroupLayoutEntry {
+                binding: 0,
+                visibility: wgpu::ShaderStages::FRAGMENT,
+                ty: wgpu::BindingType::Texture {
+                    sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                    view_dimension: wgpu::TextureViewDimension::D2,
+                    multisampled: false,
+                },
+                count: None,
+            },
+            wgpu::BindGroupLayoutEntry {
+                binding: 1,
+                visibility: wgpu::ShaderStages::FRAGMENT,
+                ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                count: None,
+            },
+        ],
+    })
+}
+
+fn create_overlay_sampler(device: &wgpu::Device) -> wgpu::Sampler {
+    device.create_sampler(&wgpu::SamplerDescriptor {
+        label: Some("fractals overlay sampler"),
+        address_mode_u: wgpu::AddressMode::ClampToEdge,
+        address_mode_v: wgpu::AddressMode::ClampToEdge,
+        address_mode_w: wgpu::AddressMode::ClampToEdge,
+        mag_filter: wgpu::FilterMode::Nearest,
+        min_filter: wgpu::FilterMode::Nearest,
+        mipmap_filter: wgpu::MipmapFilterMode::Nearest,
+        ..wgpu::SamplerDescriptor::default()
+    })
+}
+
+fn create_overlay_pipeline(
+    device: &wgpu::Device,
+    surface_format: wgpu::TextureFormat,
+    bind_group_layout: &wgpu::BindGroupLayout,
+) -> wgpu::RenderPipeline {
+    let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+        label: Some("fractals overlay shader"),
+        source: wgpu::ShaderSource::Wgsl(OVERLAY_SHADER.into()),
+    });
+    let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+        label: Some("fractals overlay pipeline layout"),
+        bind_group_layouts: &[Some(bind_group_layout)],
+        immediate_size: 0,
+    });
+
+    device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        label: Some("fractals overlay pipeline"),
+        layout: Some(&pipeline_layout),
+        vertex: wgpu::VertexState {
+            module: &shader,
+            entry_point: Some("vs_main"),
+            buffers: &[],
+            compilation_options: wgpu::PipelineCompilationOptions::default(),
+        },
+        primitive: wgpu::PrimitiveState::default(),
+        depth_stencil: None,
+        multisample: wgpu::MultisampleState::default(),
+        fragment: Some(wgpu::FragmentState {
+            module: &shader,
+            entry_point: Some("fs_main"),
+            targets: &[Some(wgpu::ColorTargetState {
+                format: surface_format,
+                blend: Some(wgpu::BlendState::ALPHA_BLENDING),
+                write_mask: wgpu::ColorWrites::ALL,
+            })],
+            compilation_options: wgpu::PipelineCompilationOptions::default(),
+        }),
+        multiview_mask: None,
+        cache: None,
+    })
+}
+
+fn create_overlay_texture(
+    device: &wgpu::Device,
+    bind_group_layout: &wgpu::BindGroupLayout,
+    sampler: &wgpu::Sampler,
+    dimensions: PixelDimensions,
+) -> LiveOverlayTexture {
+    let texture = device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("fractals overlay texture"),
+        size: wgpu::Extent3d {
+            width: dimensions.width,
+            height: dimensions.height,
+            depth_or_array_layers: 1,
+        },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: OVERLAY_TEXTURE_FORMAT,
+        usage: wgpu::TextureUsages::COPY_DST | wgpu::TextureUsages::TEXTURE_BINDING,
+        view_formats: &[],
+    });
+    let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+    let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: Some("fractals overlay bind group"),
+        layout: bind_group_layout,
+        entries: &[
+            wgpu::BindGroupEntry {
+                binding: 0,
+                resource: wgpu::BindingResource::TextureView(&view),
+            },
+            wgpu::BindGroupEntry {
+                binding: 1,
+                resource: wgpu::BindingResource::Sampler(sampler),
+            },
+        ],
+    });
+
+    LiveOverlayTexture {
+        texture,
+        bind_group,
+        dimensions,
     }
 }
 
@@ -452,9 +720,9 @@ struct LiveParams {
     width: f32,
     height: f32,
     iterations: u32,
+    palette_iterations: u32,
     mode: u32,
     _pad0: u32,
-    _pad1: u32,
 }
 
 impl LiveParams {
@@ -475,9 +743,9 @@ impl LiveParams {
             width: request.target_dimensions.width as f32,
             height: request.target_dimensions.height as f32,
             iterations: request.quality.iterations,
+            palette_iterations: request.quality.palette_iterations,
             mode,
             _pad0: 0,
-            _pad1: 0,
         }
     }
 }
@@ -494,9 +762,9 @@ impl Default for LiveParams {
             width: DEFAULT_INITIAL_RENDER_WIDTH as f32,
             height: DEFAULT_INITIAL_RENDER_HEIGHT as f32,
             iterations: 64,
+            palette_iterations: 64,
             mode: 0,
             _pad0: 0,
-            _pad1: 0,
         }
     }
 }
@@ -575,6 +843,7 @@ where
     state: Option<AppState>,
     window: Option<DesktopWindow>,
     modifiers: KeyboardModifiers,
+    held_navigation: HeldNavigationKeys,
     last_input_at: Option<Instant>,
     fatal_error: Option<WindowRuntimeError>,
 }
@@ -590,6 +859,7 @@ where
             state: None,
             window: None,
             modifiers: KeyboardModifiers::NONE,
+            held_navigation: HeldNavigationKeys::default(),
             last_input_at: None,
             fatal_error: None,
         }
@@ -612,13 +882,19 @@ where
     }
 
     fn handle_keyboard_event(&mut self, event_loop: &ActiveEventLoop, event: KeyEvent) {
+        let Some(input) = keyboard_input_from_winit_event(&event, self.modifiers) else {
+            return;
+        };
+
+        if let Some(key) = HeldNavigationKey::from_keyboard_key(input.key) {
+            self.handle_navigation_key_event(key, event.state, event.repeat);
+            return;
+        }
+
         if event.state != ElementState::Pressed || event.repeat {
             return;
         }
 
-        let Some(input) = keyboard_input_from_winit_event(&event, self.modifiers) else {
-            return;
-        };
         let Some(state) = self.state.as_mut() else {
             return;
         };
@@ -644,6 +920,290 @@ where
                 event_loop.exit();
             }
             window.request_redraw();
+        }
+    }
+
+    fn handle_navigation_key_event(
+        &mut self,
+        key: HeldNavigationKey,
+        state: ElementState,
+        repeat: bool,
+    ) {
+        match state {
+            ElementState::Pressed if !repeat => {
+                let now = Instant::now();
+                if self.held_navigation.press(key, now) {
+                    self.apply_continuous_navigation_action(
+                        key,
+                        CONTINUOUS_NAVIGATION_INITIAL_FRAME,
+                        now,
+                    );
+                }
+                if let Some(window) = self.window.as_ref() {
+                    window.request_redraw();
+                }
+            }
+            ElementState::Released => {
+                self.held_navigation.release(key);
+            }
+            ElementState::Pressed => {}
+        }
+    }
+
+    fn apply_held_navigation(&mut self, now: Instant) {
+        let Some(elapsed) = self.held_navigation.frame_elapsed(now) else {
+            return;
+        };
+        let actions = self.held_navigation.actions(self.modifiers);
+        let Some(state) = self.state.as_mut() else {
+            return;
+        };
+        let mut state_changed = false;
+
+        for action in actions {
+            if let Some(outcome) = state.apply_continuous_action(action, elapsed) {
+                state_changed |= outcome.state_changed;
+            }
+        }
+
+        if state_changed {
+            self.last_input_at = Some(now);
+        }
+    }
+
+    fn apply_continuous_navigation_action(
+        &mut self,
+        key: HeldNavigationKey,
+        elapsed: Duration,
+        now: Instant,
+    ) {
+        let Some(state) = self.state.as_mut() else {
+            return;
+        };
+        let Some(outcome) = state.apply_continuous_action(key.action(self.modifiers), elapsed)
+        else {
+            return;
+        };
+
+        if outcome.state_changed {
+            self.last_input_at = Some(now);
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default)]
+struct HeldNavigationKeys {
+    pan_up: bool,
+    pan_down: bool,
+    pan_left: bool,
+    pan_right: bool,
+    zoom_in: bool,
+    zoom_out: bool,
+    julia_real_decrease: bool,
+    julia_real_increase: bool,
+    julia_imaginary_decrease: bool,
+    julia_imaginary_increase: bool,
+    last_tick_at: Option<Instant>,
+}
+
+impl HeldNavigationKeys {
+    fn press(&mut self, key: HeldNavigationKey, now: Instant) -> bool {
+        let slot = self.slot_mut(key);
+        if *slot {
+            return false;
+        }
+
+        *slot = true;
+        if self.last_tick_at.is_none() {
+            self.last_tick_at = Some(now);
+        }
+        true
+    }
+
+    fn release(&mut self, key: HeldNavigationKey) {
+        *self.slot_mut(key) = false;
+        if !self.is_active() {
+            self.last_tick_at = None;
+        }
+    }
+
+    fn clear(&mut self) {
+        *self = Self::default();
+    }
+
+    fn is_active(&self) -> bool {
+        self.pan_up
+            || self.pan_down
+            || self.pan_left
+            || self.pan_right
+            || self.zoom_in
+            || self.zoom_out
+            || self.julia_real_decrease
+            || self.julia_real_increase
+            || self.julia_imaginary_decrease
+            || self.julia_imaginary_increase
+    }
+
+    fn frame_elapsed(&mut self, now: Instant) -> Option<Duration> {
+        if !self.is_active() {
+            self.last_tick_at = None;
+            return None;
+        }
+
+        let last_tick_at = self.last_tick_at.replace(now)?;
+        let elapsed = now
+            .saturating_duration_since(last_tick_at)
+            .min(CONTINUOUS_NAVIGATION_MAX_FRAME);
+
+        if elapsed.is_zero() {
+            None
+        } else {
+            Some(elapsed)
+        }
+    }
+
+    fn actions(&self, modifiers: KeyboardModifiers) -> Vec<KeyboardAction> {
+        let mut actions = Vec::new();
+        if self.pan_up {
+            actions.push(KeyboardAction::Pan(PanDirection::Up));
+        }
+        if self.pan_down {
+            actions.push(KeyboardAction::Pan(PanDirection::Down));
+        }
+        if self.pan_left {
+            actions.push(KeyboardAction::Pan(PanDirection::Left));
+        }
+        if self.pan_right {
+            actions.push(KeyboardAction::Pan(PanDirection::Right));
+        }
+        if self.zoom_in {
+            actions.push(KeyboardAction::Zoom(ZoomDirection::In));
+        }
+        if self.zoom_out {
+            actions.push(KeyboardAction::Zoom(ZoomDirection::Out));
+        }
+
+        let step_size = if modifiers.shift {
+            JuliaEditStepSize::Large
+        } else {
+            JuliaEditStepSize::Fine
+        };
+        if self.julia_real_decrease {
+            actions.push(KeyboardAction::AdjustJuliaParameter {
+                component: JuliaComponent::Real,
+                direction: SignedStep::Decrease,
+                step_size,
+            });
+        }
+        if self.julia_real_increase {
+            actions.push(KeyboardAction::AdjustJuliaParameter {
+                component: JuliaComponent::Real,
+                direction: SignedStep::Increase,
+                step_size,
+            });
+        }
+        if self.julia_imaginary_decrease {
+            actions.push(KeyboardAction::AdjustJuliaParameter {
+                component: JuliaComponent::Imaginary,
+                direction: SignedStep::Decrease,
+                step_size,
+            });
+        }
+        if self.julia_imaginary_increase {
+            actions.push(KeyboardAction::AdjustJuliaParameter {
+                component: JuliaComponent::Imaginary,
+                direction: SignedStep::Increase,
+                step_size,
+            });
+        }
+
+        actions
+    }
+
+    fn slot_mut(&mut self, key: HeldNavigationKey) -> &mut bool {
+        match key {
+            HeldNavigationKey::PanUp => &mut self.pan_up,
+            HeldNavigationKey::PanDown => &mut self.pan_down,
+            HeldNavigationKey::PanLeft => &mut self.pan_left,
+            HeldNavigationKey::PanRight => &mut self.pan_right,
+            HeldNavigationKey::ZoomIn => &mut self.zoom_in,
+            HeldNavigationKey::ZoomOut => &mut self.zoom_out,
+            HeldNavigationKey::JuliaRealDecrease => &mut self.julia_real_decrease,
+            HeldNavigationKey::JuliaRealIncrease => &mut self.julia_real_increase,
+            HeldNavigationKey::JuliaImaginaryDecrease => &mut self.julia_imaginary_decrease,
+            HeldNavigationKey::JuliaImaginaryIncrease => &mut self.julia_imaginary_increase,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum HeldNavigationKey {
+    PanUp,
+    PanDown,
+    PanLeft,
+    PanRight,
+    ZoomIn,
+    ZoomOut,
+    JuliaRealDecrease,
+    JuliaRealIncrease,
+    JuliaImaginaryDecrease,
+    JuliaImaginaryIncrease,
+}
+
+impl HeldNavigationKey {
+    fn from_keyboard_key(key: KeyboardKey) -> Option<Self> {
+        match key {
+            KeyboardKey::Character(character) => match character.to_ascii_lowercase() {
+                'w' => Some(Self::PanUp),
+                's' => Some(Self::PanDown),
+                'a' => Some(Self::PanLeft),
+                'd' => Some(Self::PanRight),
+                'j' => Some(Self::ZoomIn),
+                'k' => Some(Self::ZoomOut),
+                _ => None,
+            },
+            KeyboardKey::ArrowLeft => Some(Self::JuliaRealDecrease),
+            KeyboardKey::ArrowRight => Some(Self::JuliaRealIncrease),
+            KeyboardKey::ArrowDown => Some(Self::JuliaImaginaryDecrease),
+            KeyboardKey::ArrowUp => Some(Self::JuliaImaginaryIncrease),
+            KeyboardKey::Tab | KeyboardKey::Escape => None,
+        }
+    }
+
+    fn action(self, modifiers: KeyboardModifiers) -> KeyboardAction {
+        let step_size = if modifiers.shift {
+            JuliaEditStepSize::Large
+        } else {
+            JuliaEditStepSize::Fine
+        };
+
+        match self {
+            Self::PanUp => KeyboardAction::Pan(PanDirection::Up),
+            Self::PanDown => KeyboardAction::Pan(PanDirection::Down),
+            Self::PanLeft => KeyboardAction::Pan(PanDirection::Left),
+            Self::PanRight => KeyboardAction::Pan(PanDirection::Right),
+            Self::ZoomIn => KeyboardAction::Zoom(ZoomDirection::In),
+            Self::ZoomOut => KeyboardAction::Zoom(ZoomDirection::Out),
+            Self::JuliaRealDecrease => KeyboardAction::AdjustJuliaParameter {
+                component: JuliaComponent::Real,
+                direction: SignedStep::Decrease,
+                step_size,
+            },
+            Self::JuliaRealIncrease => KeyboardAction::AdjustJuliaParameter {
+                component: JuliaComponent::Real,
+                direction: SignedStep::Increase,
+                step_size,
+            },
+            Self::JuliaImaginaryDecrease => KeyboardAction::AdjustJuliaParameter {
+                component: JuliaComponent::Imaginary,
+                direction: SignedStep::Decrease,
+                step_size,
+            },
+            Self::JuliaImaginaryIncrease => KeyboardAction::AdjustJuliaParameter {
+                component: JuliaComponent::Imaginary,
+                direction: SignedStep::Increase,
+                step_size,
+            },
         }
     }
 }
@@ -707,6 +1267,9 @@ where
             WindowEvent::ModifiersChanged(modifiers) => {
                 self.modifiers = winit_modifiers_to_keyboard(modifiers.state());
             }
+            WindowEvent::Focused(false) => {
+                self.held_navigation.clear();
+            }
             WindowEvent::KeyboardInput { event, .. } => {
                 self.handle_keyboard_event(event_loop, event);
             }
@@ -722,6 +1285,8 @@ where
     }
 
     fn about_to_wait(&mut self, _event_loop: &ActiveEventLoop) {
+        self.apply_held_navigation(Instant::now());
+
         if let (Some(state), Some(input_at)) = (self.state.as_mut(), self.last_input_at) {
             state
                 .quality_mut()
@@ -946,6 +1511,8 @@ pub enum WindowRenderError {
 
 #[cfg(test)]
 mod tests {
+    use crate::app::monitor::{MonitorInfo, MonitorInfoSource, MonitorPosition};
+
     use super::*;
 
     #[test]
@@ -1011,5 +1578,94 @@ mod tests {
             multiview_mask: None,
             cache: None,
         });
+    }
+
+    #[test]
+    fn overlay_shader_pipeline_builds_on_noop_device() {
+        let (device, _queue) = wgpu::Device::noop(&wgpu::DeviceDescriptor::default());
+        let bind_group_layout = create_overlay_bind_group_layout(&device);
+        let _sampler = create_overlay_sampler(&device);
+        let _pipeline = create_overlay_pipeline(
+            &device,
+            wgpu::TextureFormat::Rgba8UnormSrgb,
+            &bind_group_layout,
+        );
+    }
+
+    #[test]
+    fn held_navigation_keys_track_press_release_without_repeat_steps() {
+        let now = Instant::now();
+        let mut held = HeldNavigationKeys::default();
+
+        assert!(held.press(HeldNavigationKey::PanRight, now));
+        assert!(!held.press(HeldNavigationKey::PanRight, now));
+        assert_eq!(
+            held.actions(KeyboardModifiers::NONE),
+            vec![KeyboardAction::Pan(PanDirection::Right)]
+        );
+        assert!(held.is_active());
+
+        held.release(HeldNavigationKey::PanRight);
+
+        assert!(!held.is_active());
+        assert!(
+            held.frame_elapsed(now + Duration::from_millis(16))
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn held_navigation_uses_current_modifiers_and_caps_elapsed_time() {
+        let now = Instant::now();
+        let mut held = HeldNavigationKeys::default();
+        held.press(HeldNavigationKey::JuliaRealIncrease, now);
+
+        assert_eq!(
+            held.actions(KeyboardModifiers::SHIFT),
+            vec![KeyboardAction::AdjustJuliaParameter {
+                component: JuliaComponent::Real,
+                direction: SignedStep::Increase,
+                step_size: JuliaEditStepSize::Large,
+            }]
+        );
+        assert_eq!(
+            held.frame_elapsed(now + Duration::from_secs(1)),
+            Some(CONTINUOUS_NAVIGATION_MAX_FRAME)
+        );
+    }
+
+    #[test]
+    fn live_overlay_layer_resolves_active_monitor_export_resolution() {
+        let render_resolution = pixel_dimensions(800, 450).unwrap();
+        let active_monitor_resolution = pixel_dimensions(3440, 1440).unwrap();
+        let monitor = MonitorInfo::new(
+            Some("test-monitor".to_owned()),
+            active_monitor_resolution,
+            MonitorPosition::new(0, 0),
+            1.25,
+            MonitorInfoSource::TestFixture,
+        )
+        .with_focused(true);
+        let monitor_candidates = focused_monitor_candidates(
+            Some(monitor.clone()),
+            vec![monitor],
+            Some(WindowPhysicalFrame::new(
+                PhysicalPoint::new(0, 0),
+                render_resolution,
+            )),
+            Vec::new(),
+        );
+        let mut state = AppState::default();
+        state.apply_action(crate::app::KeyboardAction::ToggleDetailsOverlay);
+
+        let layer =
+            live_overlay_layer(state.snapshot(), render_resolution, &monitor_candidates).unwrap();
+
+        assert!(
+            layer
+                .document
+                .contains_text_case_insensitive("EXPORT RESOLUTION: 3440x1440 ACTIVE MONITOR")
+        );
+        assert!(layer.pixels.chunks_exact(4).any(|pixel| pixel[3] > 0));
     }
 }

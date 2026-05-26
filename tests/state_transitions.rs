@@ -1,3 +1,6 @@
+use std::time::Duration;
+
+use fractals::app::state::CONTINUOUS_NAVIGATION_STEPS_PER_SECOND;
 use fractals::app::{
     ActionContext, AppCommand, AppState, FullscreenRequest, KeyboardAction, KeyboardInput,
     KeyboardKey, OverlayKind, StatusErrorKind,
@@ -5,7 +8,7 @@ use fractals::app::{
 use fractals::config::{ExportResolutionPolicy, PixelDimensions, RuntimeConfig};
 use fractals::fractal::{
     DEFAULT_JULIA_PARAMETER, FractalMode, JuliaComponent, JuliaEditStepSize, PanDirection,
-    SignedStep, ZoomDirection,
+    SignedStep, ZOOM_STEP_FACTOR, ZoomDirection,
 };
 use fractals::palette::PaletteSeed;
 use fractals::quality::AdaptiveActivity;
@@ -30,6 +33,72 @@ fn pan_and_zoom_actions_update_viewport_and_mark_quality_moving() {
     assert!(zoom.state_changed);
     assert!(zoom.commands.is_empty());
     assert!(state.explorer().fractal().zoom_scale() > 1.0);
+}
+
+#[test]
+fn continuous_navigation_actions_scale_by_elapsed_time() {
+    let mut state = test_state();
+    let start = state.explorer().fractal().center();
+    let pan_step = state.explorer().fractal().pan_step();
+    let elapsed = Duration::from_millis(100);
+    let expected_steps = elapsed.as_secs_f64() * CONTINUOUS_NAVIGATION_STEPS_PER_SECOND;
+
+    let pan = state
+        .apply_continuous_action(KeyboardAction::Pan(PanDirection::Right), elapsed)
+        .expect("pan supports continuous application");
+
+    assert!(pan.state_changed);
+    assert!(pan.commands.is_empty());
+    assert!(expected_steps < 1.0);
+    assert_approx_eq(
+        state.explorer().fractal().center().re,
+        start.re + pan_step * expected_steps,
+    );
+    assert_approx_eq(state.explorer().fractal().center().im, start.im);
+
+    let zoom_start = state.explorer().fractal().zoom_scale();
+    state
+        .apply_continuous_action(KeyboardAction::Zoom(ZoomDirection::In), elapsed)
+        .expect("zoom supports continuous application");
+    assert_approx_eq(
+        state.explorer().fractal().zoom_scale(),
+        zoom_start * ZOOM_STEP_FACTOR.powf(expected_steps),
+    );
+}
+
+#[test]
+fn continuous_julia_parameter_edits_respect_edit_mode_and_elapsed_time() {
+    let mut state = test_state();
+    let start = state.explorer().fractal().julia_parameter();
+    let fine_step = state
+        .explorer()
+        .fractal()
+        .julia_edit_step(JuliaEditStepSize::Fine);
+    let elapsed = Duration::from_millis(50);
+    let expected_steps = elapsed.as_secs_f64() * CONTINUOUS_NAVIGATION_STEPS_PER_SECOND;
+    let action = KeyboardAction::AdjustJuliaParameter {
+        component: JuliaComponent::Real,
+        direction: SignedStep::Increase,
+        step_size: JuliaEditStepSize::Fine,
+    };
+
+    let ignored = state
+        .apply_continuous_action(action, elapsed)
+        .expect("Julia edit supports continuous application");
+    assert!(!ignored.state_changed);
+    assert_eq!(state.explorer().fractal().julia_parameter(), start);
+
+    state.apply_action(KeyboardAction::ToggleJuliaEditMode);
+    let edited = state
+        .apply_continuous_action(action, elapsed)
+        .expect("Julia edit supports continuous application");
+
+    assert!(edited.state_changed);
+    assert_approx_eq(
+        state.explorer().fractal().julia_parameter().re,
+        start.re + fine_step * expected_steps,
+    );
+    assert_approx_eq(state.explorer().fractal().julia_parameter().im, start.im);
 }
 
 #[test]

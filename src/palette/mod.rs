@@ -110,28 +110,7 @@ impl Palette {
 
     pub fn from_seed(seed: PaletteSeed) -> Self {
         let mut stream = SeedStream::new(seed);
-        let base_hue = stream.next_unit_f64();
-        let hue_step = 0.11 + stream.next_unit_f64() * 0.17;
-        let saturation_base = 0.62 + stream.next_unit_f64() * 0.25;
-        let lightness_base = 0.38 + stream.next_unit_f64() * 0.20;
-
-        let mut stops = Vec::with_capacity(PALETTE_STOP_COUNT);
-        for index in 0..PALETTE_STOP_COUNT {
-            let index_ratio = index as f64 / PALETTE_STOP_COUNT as f64;
-            let hue_jitter = (stream.next_unit_f64() - 0.5) * 0.055;
-            let hue = (base_hue + hue_step * index as f64 + hue_jitter).rem_euclid(1.0);
-            let saturation =
-                (saturation_base + (stream.next_unit_f64() - 0.5) * 0.18).clamp(0.45, 0.95);
-            let lightness_wave = (index_ratio * std::f64::consts::TAU).sin() * 0.12;
-            let lightness =
-                (lightness_base + lightness_wave + (stream.next_unit_f64() - 0.5) * 0.12)
-                    .clamp(0.25, 0.80);
-
-            stops.push(PaletteStop {
-                position: index_ratio,
-                color: hsl_to_rgb(hue, saturation, lightness),
-            });
-        }
+        let stops = PaletteProfile::from_stream(&mut stream).generate_stops(&mut stream);
 
         Self {
             seed,
@@ -205,6 +184,276 @@ impl SeedStream {
         let value = self.next_u64() >> 11;
         value as f64 * (1.0 / ((1_u64 << 53) as f64))
     }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum PaletteProfile {
+    Spectrum,
+    Muted,
+    Neutral,
+    Duotone,
+    LowValue,
+    ChannelLimited,
+}
+
+impl PaletteProfile {
+    const COUNT: u64 = 6;
+
+    fn from_stream(stream: &mut SeedStream) -> Self {
+        match stream.next_u64() % Self::COUNT {
+            0 => Self::Spectrum,
+            1 => Self::Muted,
+            2 => Self::Neutral,
+            3 => Self::Duotone,
+            4 => Self::LowValue,
+            _ => Self::ChannelLimited,
+        }
+    }
+
+    fn generate_stops(self, stream: &mut SeedStream) -> Vec<PaletteStop> {
+        match self {
+            Self::Spectrum => generate_spectrum_stops(stream),
+            Self::Muted => generate_muted_stops(stream),
+            Self::Neutral => generate_neutral_stops(stream),
+            Self::Duotone => generate_duotone_stops(stream),
+            Self::LowValue => generate_low_value_stops(stream),
+            Self::ChannelLimited => generate_channel_limited_stops(stream),
+        }
+    }
+}
+
+fn generate_spectrum_stops(stream: &mut SeedStream) -> Vec<PaletteStop> {
+    let base_hue = stream.next_unit_f64();
+    let hue_step = 0.11 + stream.next_unit_f64() * 0.17;
+    let saturation_base = 0.62 + stream.next_unit_f64() * 0.25;
+    let lightness_base = 0.38 + stream.next_unit_f64() * 0.20;
+
+    generate_hsl_sweep(
+        stream,
+        HslSweep {
+            base_hue,
+            hue_step,
+            hue_jitter: 0.055,
+            saturation_base,
+            saturation_jitter: 0.18,
+            saturation_min: 0.45,
+            saturation_max: 0.95,
+            lightness_base,
+            lightness_wave: 0.12,
+            lightness_jitter: 0.12,
+            lightness_min: 0.25,
+            lightness_max: 0.80,
+        },
+    )
+}
+
+fn generate_muted_stops(stream: &mut SeedStream) -> Vec<PaletteStop> {
+    let base_hue = stream.next_unit_f64();
+    let hue_step = 0.035 + stream.next_unit_f64() * 0.08;
+    let saturation_base = 0.16 + stream.next_unit_f64() * 0.18;
+    let lightness_base = 0.34 + stream.next_unit_f64() * 0.22;
+
+    generate_hsl_sweep(
+        stream,
+        HslSweep {
+            base_hue,
+            hue_step,
+            hue_jitter: 0.035,
+            saturation_base,
+            saturation_jitter: 0.10,
+            saturation_min: 0.08,
+            saturation_max: 0.42,
+            lightness_base,
+            lightness_wave: 0.09,
+            lightness_jitter: 0.10,
+            lightness_min: 0.20,
+            lightness_max: 0.72,
+        },
+    )
+}
+
+fn generate_neutral_stops(stream: &mut SeedStream) -> Vec<PaletteStop> {
+    let base_hue = stream.next_unit_f64();
+    let lightness_base = 0.32 + stream.next_unit_f64() * 0.24;
+    let phase = stream.next_unit_f64();
+    let mut stops = Vec::with_capacity(PALETTE_STOP_COUNT);
+
+    for index in 0..PALETTE_STOP_COUNT {
+        let position = stop_position(index);
+        let lightness_wave = ((position + phase) * std::f64::consts::TAU).sin() * 0.18;
+        let lightness = (lightness_base + lightness_wave + (stream.next_unit_f64() - 0.5) * 0.08)
+            .clamp(0.12, 0.78);
+        let saturation = stream.next_unit_f64() * 0.07;
+        let hue = (base_hue + (stream.next_unit_f64() - 0.5) * 0.04).rem_euclid(1.0);
+
+        stops.push(PaletteStop {
+            position,
+            color: hsl_to_rgb(hue, saturation, lightness),
+        });
+    }
+
+    stops
+}
+
+fn generate_duotone_stops(stream: &mut SeedStream) -> Vec<PaletteStop> {
+    let first_hue = stream.next_unit_f64();
+    let hue_offset = if stream.next_unit_f64() < 0.5 {
+        0.08 + stream.next_unit_f64() * 0.12
+    } else {
+        0.43 + stream.next_unit_f64() * 0.14
+    };
+    let second_hue = (first_hue + hue_offset).rem_euclid(1.0);
+    let first = hsl_to_rgb(
+        first_hue,
+        0.35 + stream.next_unit_f64() * 0.35,
+        0.16 + stream.next_unit_f64() * 0.18,
+    );
+    let second = hsl_to_rgb(
+        second_hue,
+        0.36 + stream.next_unit_f64() * 0.34,
+        0.46 + stream.next_unit_f64() * 0.22,
+    );
+    let phase = stream.next_unit_f64();
+    let mut stops = Vec::with_capacity(PALETTE_STOP_COUNT);
+
+    for index in 0..PALETTE_STOP_COUNT {
+        let position = stop_position(index);
+        let wave = ((position + phase) * std::f64::consts::TAU).sin() * 0.5 + 0.5;
+        let ramp = index as f64 / (PALETTE_STOP_COUNT - 1) as f64;
+        let amount = (wave * 0.35 + ramp * 0.65).clamp(0.0, 1.0);
+
+        stops.push(PaletteStop {
+            position,
+            color: first.lerp(second, amount),
+        });
+    }
+
+    stops
+}
+
+fn generate_low_value_stops(stream: &mut SeedStream) -> Vec<PaletteStop> {
+    let base_hue = stream.next_unit_f64();
+    let hue_step = 0.06 + stream.next_unit_f64() * 0.16;
+    let saturation_base = 0.28 + stream.next_unit_f64() * 0.38;
+    let lightness_base = 0.11 + stream.next_unit_f64() * 0.10;
+
+    generate_hsl_sweep(
+        stream,
+        HslSweep {
+            base_hue,
+            hue_step,
+            hue_jitter: 0.045,
+            saturation_base,
+            saturation_jitter: 0.18,
+            saturation_min: 0.18,
+            saturation_max: 0.78,
+            lightness_base,
+            lightness_wave: 0.07,
+            lightness_jitter: 0.08,
+            lightness_min: 0.05,
+            lightness_max: 0.34,
+        },
+    )
+}
+
+fn generate_channel_limited_stops(stream: &mut SeedStream) -> Vec<PaletteStop> {
+    let limited_channel = (stream.next_u64() % 3) as usize;
+    let mut ranges = [
+        wide_channel_range(stream),
+        wide_channel_range(stream),
+        wide_channel_range(stream),
+    ];
+    ranges[limited_channel] = narrow_channel_range(stream);
+
+    let phases = [
+        stream.next_unit_f64(),
+        stream.next_unit_f64(),
+        stream.next_unit_f64(),
+    ];
+    let mut stops = Vec::with_capacity(PALETTE_STOP_COUNT);
+
+    for index in 0..PALETTE_STOP_COUNT {
+        let position = stop_position(index);
+        let r = channel_value(ranges[0], position, phases[0], stream);
+        let g = channel_value(ranges[1], position, phases[1], stream);
+        let b = channel_value(ranges[2], position, phases[2], stream);
+
+        stops.push(PaletteStop {
+            position,
+            color: PaletteColor::new(r, g, b),
+        });
+    }
+
+    stops
+}
+
+#[derive(Debug, Clone, Copy)]
+struct HslSweep {
+    base_hue: f64,
+    hue_step: f64,
+    hue_jitter: f64,
+    saturation_base: f64,
+    saturation_jitter: f64,
+    saturation_min: f64,
+    saturation_max: f64,
+    lightness_base: f64,
+    lightness_wave: f64,
+    lightness_jitter: f64,
+    lightness_min: f64,
+    lightness_max: f64,
+}
+
+fn generate_hsl_sweep(stream: &mut SeedStream, sweep: HslSweep) -> Vec<PaletteStop> {
+    let mut stops = Vec::with_capacity(PALETTE_STOP_COUNT);
+
+    for index in 0..PALETTE_STOP_COUNT {
+        let position = stop_position(index);
+        let hue_jitter = (stream.next_unit_f64() - 0.5) * sweep.hue_jitter;
+        let hue = (sweep.base_hue + sweep.hue_step * index as f64 + hue_jitter).rem_euclid(1.0);
+        let saturation = (sweep.saturation_base
+            + (stream.next_unit_f64() - 0.5) * sweep.saturation_jitter)
+            .clamp(sweep.saturation_min, sweep.saturation_max);
+        let lightness_wave = (position * std::f64::consts::TAU).sin() * sweep.lightness_wave;
+        let lightness = (sweep.lightness_base
+            + lightness_wave
+            + (stream.next_unit_f64() - 0.5) * sweep.lightness_jitter)
+            .clamp(sweep.lightness_min, sweep.lightness_max);
+
+        stops.push(PaletteStop {
+            position,
+            color: hsl_to_rgb(hue, saturation, lightness),
+        });
+    }
+
+    stops
+}
+
+#[derive(Debug, Clone, Copy)]
+struct ChannelRange {
+    min: f64,
+    max: f64,
+}
+
+fn wide_channel_range(stream: &mut SeedStream) -> ChannelRange {
+    let min = stream.next_unit_f64() * 88.0;
+    let max = min + 86.0 + stream.next_unit_f64() * (255.0 - min - 86.0);
+    ChannelRange { min, max }
+}
+
+fn narrow_channel_range(stream: &mut SeedStream) -> ChannelRange {
+    let min = 18.0 + stream.next_unit_f64() * 178.0;
+    let max = (min + 8.0 + stream.next_unit_f64() * 34.0).min(238.0);
+    ChannelRange { min, max }
+}
+
+fn channel_value(range: ChannelRange, position: f64, phase: f64, stream: &mut SeedStream) -> u8 {
+    let wave = ((position + phase) * std::f64::consts::TAU).sin() * 0.5 + 0.5;
+    let amount = (wave + (stream.next_unit_f64() - 0.5) * 0.18).clamp(0.0, 1.0);
+    unit_to_byte((range.min + (range.max - range.min) * amount) / 255.0)
+}
+
+fn stop_position(index: usize) -> f64 {
+    index as f64 / PALETTE_STOP_COUNT as f64
 }
 
 fn splitmix64(mut value: u64) -> u64 {

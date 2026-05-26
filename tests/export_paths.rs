@@ -65,10 +65,18 @@ fn controller_writes_png_to_temp_destination_without_user_pictures() {
             .with_path_policy(ExportPathPolicy::exact_path(&output))
             .with_renderer_backend(RendererBackend::CpuOnly),
     );
+    let render_request = controller
+        .render_request(request, Some(dimensions))
+        .unwrap();
 
     let exported = controller.export(request, Some(dimensions)).unwrap();
     let decoded = read_rgba_png(&output).unwrap();
 
+    assert_eq!(render_request.quality.iterations, 72);
+    assert_eq!(
+        render_request.quality.palette_iterations,
+        config.quality.live_iterations
+    );
     assert_eq!(exported.path, output);
     assert_eq!(exported.dimensions, dimensions);
     assert_eq!(decoded.dimensions, dimensions);

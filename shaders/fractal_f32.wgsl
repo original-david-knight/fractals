@@ -8,6 +8,7 @@ struct Params {
     width: u32,
     height: u32,
     iterations: u32,
+    palette_iterations: u32,
     mode: u32,
 }
 
@@ -64,7 +65,7 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
     if (escaped_at == params.iterations) {
         color = palette.colors[0u];
     } else {
-        color = palette_sample((f32(escaped_at) / f32(params.iterations)) * 4.0);
+        color = palette_sample((f32(escaped_at) / f32(params.palette_iterations)) * 4.0);
     }
 
     textureStore(output_image, vec2<i32>(i32(id.x), i32(id.y)), color);

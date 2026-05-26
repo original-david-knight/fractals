@@ -6,7 +6,9 @@ use fractals::config::{
 use fractals::fractal::{ComplexPoint, FractalExplorerState, FractalMode, FractalRenderMode};
 use fractals::palette::PaletteSeed;
 use fractals::quality::QualityState;
-use fractals::renderer::{OffscreenRenderer, RenderPurpose, RenderRequest, RendererBackend};
+use fractals::renderer::{
+    OffscreenRenderer, RenderPurpose, RenderQuality, RenderRequest, RenderSampling, RendererBackend,
+};
 
 #[test]
 fn same_request_interface_draws_mandelbrot_and_julia() {
@@ -91,10 +93,67 @@ fn live_and_export_requests_consume_different_quality_settings() {
         live.quality.iterations,
         quality_config.moving_live_iterations
     );
+    assert_eq!(
+        live.quality.palette_iterations,
+        quality_config.moving_live_iterations
+    );
     assert_eq!(live.quality.sampling.effective_scale().unwrap(), 1);
     assert_eq!(export.purpose, RenderPurpose::Export);
     assert_eq!(export.quality.iterations, quality_config.export_iterations);
+    assert_eq!(
+        export.quality.palette_iterations,
+        quality_config.export_iterations
+    );
     assert_eq!(export.quality.sampling.effective_scale().unwrap(), 3);
+}
+
+#[test]
+fn export_can_use_high_escape_iterations_without_shifting_live_palette_colors() {
+    let dimensions = PixelDimensions::new(16, 1).unwrap();
+    let snapshot = FractalExplorerState::with_palette_seed(PaletteSeed::new(0x5eed)).snapshot();
+    let renderer = OffscreenRenderer::new(RendererBackend::CpuOnly);
+    let live_quality = RenderQuality::new(128, RenderSampling::none()).unwrap();
+    let export_quality =
+        RenderQuality::new_with_palette_iterations(1024, 128, RenderSampling::none()).unwrap();
+    let shifted_quality = RenderQuality::new(1024, RenderSampling::none()).unwrap();
+    let live_request = RenderRequest::new(
+        RenderPurpose::Live,
+        snapshot.fractal,
+        snapshot.palette.clone(),
+        dimensions,
+        live_quality,
+    )
+    .unwrap();
+    let export_request = RenderRequest::new(
+        RenderPurpose::Export,
+        snapshot.fractal,
+        snapshot.palette.clone(),
+        dimensions,
+        export_quality,
+    )
+    .unwrap();
+    let shifted_request = RenderRequest::new(
+        RenderPurpose::Export,
+        snapshot.fractal,
+        snapshot.palette,
+        dimensions,
+        shifted_quality,
+    )
+    .unwrap();
+
+    let live = renderer.render(&live_request).unwrap();
+    let export = renderer.render(&export_request).unwrap();
+    let shifted = renderer.render(&shifted_request).unwrap();
+    let quickly_escaped_pixel = 15 * 4;
+
+    assert_eq!(
+        &export.pixels[quickly_escaped_pixel..quickly_escaped_pixel + 4],
+        &live.pixels[quickly_escaped_pixel..quickly_escaped_pixel + 4]
+    );
+    assert_ne!(
+        &shifted.pixels[quickly_escaped_pixel..quickly_escaped_pixel + 4],
+        &live.pixels[quickly_escaped_pixel..quickly_escaped_pixel + 4]
+    );
 }
 
 #[test]

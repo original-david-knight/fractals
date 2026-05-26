@@ -54,8 +54,13 @@ impl ExportController {
         let mut quality = self.options.quality.clone();
         quality.export_iterations = request.quality.export_iterations;
 
-        RenderRequest::export(&request.explorer, dimensions, &quality)
-            .map_err(ExportError::RenderRequest)
+        RenderRequest::export_with_palette_iterations(
+            &request.explorer,
+            dimensions,
+            &quality,
+            request.quality.active_live_iterations(),
+        )
+        .map_err(ExportError::RenderRequest)
     }
 
     pub fn export(
